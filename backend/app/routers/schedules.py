@@ -58,7 +58,7 @@ async def create_schedule(
     return schedule
 
 
-@router.get("/", response_model=List[ScheduleResponse])
+@router.get("", response_model=List[ScheduleResponse])
 async def list_schedules(
     workspace_id: int = Query(None),
     status_filter: ScheduleStatus = Query(None),

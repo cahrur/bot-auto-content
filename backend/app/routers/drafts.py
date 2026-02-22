@@ -109,7 +109,7 @@ async def generate_with_ai(
     )
 
 
-@router.get("/", response_model=List[DraftPostResponse])
+@router.get("", response_model=List[DraftPostResponse])
 async def list_drafts(
     workspace_id: int = Query(...),
     status_filter: DraftStatus = Query(None),

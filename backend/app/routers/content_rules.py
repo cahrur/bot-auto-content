@@ -32,7 +32,7 @@ async def create_rule(
     return rule
 
 
-@router.get("/", response_model=List[ContentRuleResponse])
+@router.get("", response_model=List[ContentRuleResponse])
 async def list_rules(
     workspace_id: int = Query(...),
     current_user: User = Depends(get_current_user),

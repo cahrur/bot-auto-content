@@ -47,7 +47,7 @@ DEFAULT_SETTINGS = [
 ]
 
 
-@router.get("/", response_model=List[SettingOut])
+@router.get("", response_model=List[SettingOut])
 async def get_settings(
     group: Optional[str] = None,
     db: AsyncSession = Depends(get_db),

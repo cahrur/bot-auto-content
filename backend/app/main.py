@@ -58,6 +58,7 @@ app = FastAPI(
     description="Bot AI Auto Content & Auto Post/Schedule for Facebook Pages",
     version="1.0.0",
     lifespan=lifespan,
+    redirect_slashes=False,
     docs_url="/docs" if not settings.is_production else None,
     redoc_url="/redoc" if not settings.is_production else None,
 )
@@ -76,13 +77,13 @@ app.add_middleware(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# ---- Middleware: Strip Trailing Slash (non-GET only) ----
+# ---- Middleware: Strip Trailing Slash (all methods) ----
 @app.middleware("http")
 async def strip_trailing_slash(request: Request, call_next):
-    """Strip trailing slashes for non-GET methods to prevent 405 with SPA catch-all.
-    GET requests use FastAPI's redirect_slashes (307 redirect) instead."""
+    """Strip trailing slashes for all methods. Required because Coolify proxy
+    adds trailing slashes, and SPA catch-all prevents FastAPI redirect_slashes."""
     path = request.scope.get("path", "")
-    if request.method != "GET" and path != "/" and path.endswith("/"):
+    if path != "/" and path.endswith("/"):
         request.scope["path"] = path.rstrip("/")
     return await call_next(request)
 
