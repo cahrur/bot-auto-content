@@ -409,88 +409,69 @@ c.close()
 
 ## 🚀 Deploy ke Coolify (Production)
 
-### Arsitektur (Single Domain)
+### Arsitektur
 
-Semua jalan di **1 domain** — nginx serve frontend + proxy `/api` ke backend:
+**1 app, 1 container, 1 domain.** FastAPI serve API + React SPA:
 
 ```
        ┌─────────────────────────────────────┐
-       │          botfb.domain.com           │
+       │     botfb.domain.com (port 8000)    │
        └──────────────┬──────────────────────┘
                       │
-                ┌─────▼──────┐
-                │   nginx    │ ← Frontend + Reverse Proxy
-                │   :80      │
-                └──┬─────┬───┘
-                   │     │
-          /app/*   │     │  /api/*
-        (static)   │     │
-                   │  ┌──▼──────┐
-                   │  │ Backend │
-                   │  │(FastAPI)│
-                   │  │ :8000   │
-                   │  └──┬──┬───┘
-                   │     │  │
-              ┌────┘     │  └──────┐
-              │          │         │
-       ┌──────▼──┐ ┌─────▼───┐ ┌───▼──────┐
-       │ Worker  │ │  MySQL  │ │  Redis   │
-       │(Celery) │ │  :3306  │ │  :6379   │
-       └─────────┘ └─────────┘ └──────────┘
+              ┌───────▼────────┐
+              │    FastAPI     │
+              │   (uvicorn)    │
+              │   port 8000    │
+              │                │
+              │  /api/*  → API │
+              │  /*      → SPA │
+              └──┬────────┬───┘
+                 │        │
+          ┌──────▼──┐ ┌───▼──────┐
+          │  MySQL  │ │  Redis   │  ← Coolify managed
+          └─────────┘ └──────────┘
 ```
 
-> **1 domain, 1 resource di Coolify.** nginx handle routing:
-> - `botfb.domain.com/` → React app (static)
-> - `botfb.domain.com/api/*` → FastAPI backend
+### Step 1: Siapkan Database di Coolify
 
-### Metode 1: Docker Compose (Recommended)
+1. Coolify → **+ Resource** → **Database** → **MySQL** → set password
+2. Coolify → **+ Resource** → **Database** → **Redis**
+3. Catat **hostname internal** masing-masing
 
-Deploy semua service sekaligus lewat satu resource di Coolify.
+### Step 2: Buat App di Coolify
 
-#### Step 1: Push ke Git Repository
+1. Coolify → **+ Resource** → **Dockerfile**
+2. Connect ke Git repo
+3. Branch: `main`
+4. Setting:
 
-```bash
-git init
-git add .
-git commit -m "initial commit"
-git remote add origin https://github.com/username/botfb.git
-git push -u origin main
-```
+| Setting | Value |
+|---------|-------|
+| **Port** | `8000` |
+| **Health Check Path** | `/health` |
+| **Domain** | `botfb.domain.com` |
 
-#### Step 2: Buat Resource di Coolify
-
-1. Login ke **Coolify Dashboard**
-2. Pilih **Project** → **+ New** → **+ Resource**
-3. Pilih **Docker Compose**
-4. Connect ke Git repo (GitHub/GitLab/custom)
-5. Pilih branch: `main`
-6. Set **Docker Compose Location**: `docker-compose.prod.yml`
-
-#### Step 3: Setup Environment Variables
-
-Di Coolify resource, buka **Environment Variables** dan tambahkan:
+### Step 3: Environment Variables
 
 ```env
-# ---- Database (Coolify managed / external MySQL) ----
-MYSQL_HOST=your-mysql-hostname          # Hostname internal Coolify
+# ---- Database ----
+MYSQL_HOST=hostname-mysql-dari-coolify
 MYSQL_PORT=3306
 MYSQL_USER=botfb
 MYSQL_PASSWORD=password_dari_coolify
 MYSQL_DATABASE=botfb
 
-# ---- Redis (Coolify managed / external Redis) ----
-REDIS_URL=redis://your-redis-hostname:6379/0
+# ---- Redis ----
+REDIS_URL=redis://hostname-redis-dari-coolify:6379/0
 
-# ---- JWT ----
-# Generate: openssl rand -hex 64
-JWT_SECRET_KEY=generate_random_64_char_string
+# ---- JWT (generate: openssl rand -hex 64) ----
+JWT_SECRET_KEY=generate_random_64_char
 JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
 JWT_REFRESH_TOKEN_EXPIRE_DAYS=7
 
-# ---- Encryption Key ----
-# Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-ENCRYPTION_KEY=generate_fernet_key_here
+# ---- Encryption (generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())") ----
+ENCRYPTION_KEY=generate_fernet_key
 
 # ---- App ----
 APP_NAME=BotFB
@@ -505,113 +486,34 @@ MAX_POSTS_PER_PAGE_PER_DAY=3
 MIN_POST_INTERVAL_MINUTES=240
 ```
 
-> **Facebook & AI** tidak perlu di env — atur dari **dashboard Settings** setelah login.
-> **MySQL & Redis** — copy hostname internal dari Coolify.
+> **Facebook & AI** tidak perlu di env — atur dari **dashboard Settings**.
 
-#### Step 4: Setup Domain di Coolify
+### Step 4: Deploy & Migrasi
 
-Buka **Settings** pada resource, set **1 domain saja** untuk service `frontend`:
-
-| Service | Domain | Port |
-|---------|--------|------|
-| **frontend** | `botfb.domain.com` | 80 |
-
-> Backend, Worker, MySQL, Redis **tidak perlu domain** — semua internal.
-> nginx di frontend otomatis proxy `/api/*` ke backend via Docker network.
-
-Coolify akan otomatis setup:
-- ✅ Reverse proxy (Traefik/Caddy)
-- ✅ SSL certificate (Let's Encrypt)
-- ✅ Auto-renew HTTPS
-
-#### Step 5: Deploy
-
-Klik **Deploy** di Coolify. Proses:
-1. Pull repo dari Git
-2. Build Docker images (multi-stage)
-3. Start containers: `db` → `redis` → `backend` → `worker` → `beat` → `frontend`
-4. Run healthcheck
-
-#### Step 6: Migrasi Database (Pertama kali)
-
-Setelah deploy berhasil, buka **Terminal** di Coolify untuk container `backend`:
+1. Klik **Deploy** di Coolify
+2. Setelah healthy, buka **Terminal** di Coolify:
 
 ```bash
+cd /app
 alembic upgrade head
 ```
 
-#### Step 7: Setup Admin
-
-1. Buka `https://botfb.domain.com/login`
-2. Buat akun pertama via terminal Coolify di container `backend`:
+3. Buat admin user:
 
 ```bash
 python -c "
 import pymysql
 from app.security import hash_password
-c = pymysql.connect(host='db', user='botfb', password='YOUR_MYSQL_PASSWORD', database='botfb')
+c = pymysql.connect(host='MYSQL_HOST', user='botfb', password='MYSQL_PASSWORD', database='botfb')
 cur = c.cursor()
-cur.execute(\"INSERT INTO users (email, hashed_password, full_name, role, is_active) VALUES (%s, %s, %s, 'OWNER', 1)\", ('admin@example.com', hash_password('password_kuat'), 'Admin'))
+cur.execute(\"INSERT INTO users (email, hashed_password, full_name, role, is_active) VALUES (%s, %s, %s, 'OWNER', 1)\", ('admin@email.com', hash_password('password_kuat'), 'Admin'))
 c.commit()
-print('Admin user created')
+print('Admin created')
 c.close()
 "
 ```
 
-3. Login dengan email & password yang sudah dibuat
-4. Buka **Settings** → isi FB App & AI config
-
----
-
-### Metode 2: Service Terpisah
-
-Kalau mau kontrol per-service (misal MySQL sudah ada di Coolify):
-
-#### Frontend + Backend (single domain)
-
-1. Coolify → **+ Resource** → **Dockerfile**
-2. Git repo: project root
-3. **Dockerfile**: `./Dockerfile` (nginx serve React + proxy `/api` ke backend)
-4. Domain: `botfb.domain.com`
-5. Port: `80`
-
-#### Backend (no domain, internal)
-
-1. Coolify → **+ Resource** → **Dockerfile**
-2. Git repo: sama
-3. **Dockerfile**: `./backend/Dockerfile`
-4. **Tidak perlu domain** — hanya bisa diakses via nginx proxy
-5. Health check: `/health`
-6. Environment variables: (sama seperti di atas)
-
-#### Celery Worker
-
-1. Coolify → **+ Resource** → **Dockerfile**
-2. Git repo: sama
-3. **Dockerfile**: `./backend/Dockerfile`
-4. **Custom Start Command**:
-   ```
-   celery -A app.celery_app:celery_app worker --loglevel=info --concurrency=2
-   ```
-5. Tidak perlu domain (internal service)
-
-#### Celery Beat
-
-1. Coolify → **+ Resource** → **Dockerfile**
-2. Git repo: sama
-3. **Dockerfile**: `./backend/Dockerfile`
-4. **Custom Start Command**:
-   ```
-   celery -A app.celery_app:celery_app beat --loglevel=info
-   ```
-5. Tidak perlu domain
-
-#### MySQL & Redis
-
-Pakai **Coolify Database** resources:
-1. **+ Resource** → **Database** → **MySQL** → set password
-2. **+ Resource** → **Database** → **Redis**
-3. Copy internal hostname dari Coolify ke env backend
+4. Buka `https://botfb.domain.com` → Login → Settings → isi FB App & AI config
 
 ---
 
@@ -619,35 +521,29 @@ Pakai **Coolify Database** resources:
 
 | Item | Status |
 |------|--------|
-| Set `APP_ENV=production` | ⬜ |
-| Set `APP_DEBUG=false` | ⬜ |
-| Generate strong `JWT_SECRET_KEY` (`openssl rand -hex 64`) | ⬜ |
-| Generate `ENCRYPTION_KEY` (Fernet key) | ⬜ |
-| Set strong `MYSQL_PASSWORD` | ⬜ |
-| Set `CORS_ORIGINS` ke domain production | ⬜ |
-| Update `FB_REDIRECT_URI` ke domain production | ⬜ |
-| Run `alembic upgrade head` | ⬜ |
-| Create admin user via terminal | ⬜ |
-| Isi FB App & AI config di Settings | ⬜ |
-| Test health check: `curl https://botfb.domain.com/api/v1/health` | ⬜ |
-| Verify Celery worker connected (check logs) | ⬜ |
+| Buat MySQL & Redis di Coolify | ⬜ |
+| Set env variables | ⬜ |
+| Deploy & health check OK | ⬜ |
+| `alembic upgrade head` | ⬜ |
+| Buat admin user | ⬜ |
+| Isi FB & AI config di Settings | ⬜ |
 
 ---
 
-### Troubleshooting Coolify
+### Troubleshooting
 
 | Problem | Solution |
 |---------|----------|
-| Build gagal | Cek build logs, pastikan Dockerfile path benar |
-| Backend 502 | Cek apakah MySQL/Redis sudah running, cek env vars |
-| Celery not connecting | Pastikan `REDIS_URL` pakai hostname internal Coolify |
-| OAuth redirect error | Pastikan `FB_REDIRECT_URI` pakai domain production + HTTPS |
-| CORS error | Pastikan `CORS_ORIGINS` include frontend domain |
-| Migration error | Buka terminal container backend, jalankan `alembic upgrade head` |
-| SSL not working | Tunggu 1-2 menit, Coolify auto-provision Let's Encrypt |
+| Build gagal `npm install` | Pastikan `package-lock.json` sudah di-commit |
+| Build gagal `terser not found` | `npm install --save-dev terser` lalu commit |
+| 404 pada root `/` | Pastikan port = `8000`, rebuild tanpa cache |
+| Health check gagal | Set Health Check Path = `/health` |
+| CORS error | `CORS_ORIGINS` harus include `https://` |
+| Migration error | Terminal → `cd /app && alembic upgrade head` |
 
 ---
 
-## �📜 License
+## 📜 License
 
 MIT License — free for personal and commercial use.
+
