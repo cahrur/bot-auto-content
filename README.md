@@ -37,6 +37,14 @@ Bot otomatis untuk generate konten AI dan posting terjadwal ke Facebook Pages. D
 - Dead-letter queue untuk gagal permanen
 - Separate handling: auth error vs transient error
 
+### 📊 Analytics & AI Suggestions
+- **Post Insights**: impressions, reach, engaged users, clicks, shares, comments
+- **Reactions breakdown**: like, love, haha, wow, sad, angry
+- **Performance Score**: weighted composite score (0-100)
+- **Top Posts**: ranking berdasarkan performance score
+- **AI Suggestions**: AI analisa top posts → generate saran konten baru
+- Celery auto-fetch insights setiap 6 jam
+
 ### 📊 Monitoring & Audit
 - Dashboard: stats (draft/scheduled/published/failed)
 - Publish Logs: detail API response + HTTP status + latency
@@ -322,11 +330,11 @@ botfb/
 │   │   ├── database.py          # Async SQLAlchemy
 │   │   ├── security.py          # JWT, Argon2, AES-GCM
 │   │   ├── dependencies.py      # Auth + RBAC
-│   │   ├── models/              # 11 SQLAlchemy models
+│   │   ├── models/              # 12 SQLAlchemy models
 │   │   ├── schemas/             # Pydantic schemas
-│   │   ├── routers/             # 8 API routers
-│   │   ├── services/            # AI + Facebook services
-│   │   ├── tasks/               # Celery tasks
+│   │   ├── routers/             # 9 API routers
+│   │   ├── services/            # AI + Facebook + Insights services
+│   │   ├── tasks/               # Celery tasks (publish, scheduler, insights)
 │   │   └── celery_app.py        # Celery configuration
 │   ├── alembic/                 # Database migrations
 │   ├── requirements.txt
@@ -341,7 +349,7 @@ botfb/
 │   ├── components/
 │   │   ├── Layout.jsx           # Sidebar layout
 │   │   └── ProtectedRoute.jsx   # Auth guard
-│   └── pages/                   # 10 pages
+│   └── pages/                   # 11 pages
 ├── docker-compose.yml           # Dev environment
 ├── docker-compose.prod.yml      # Production
 ├── Dockerfile                   # Frontend (nginx)
@@ -352,21 +360,23 @@ botfb/
 
 ---
 
-## 🔑 Default Credentials
+## 🔑 Setup Admin
 
-Setelah register user pertama, upgrade ke OWNER via script:
+Buat user pertama lalu upgrade ke OWNER via terminal:
 
 ```bash
 cd backend
 .\venv\Scripts\python.exe -c "
 import pymysql
-c = pymysql.connect(host='localhost', user='root', password='', database='botfb')
+c = pymysql.connect(host='localhost', user='botfb', password='YOUR_MYSQL_PASSWORD', database='botfb')
 c.cursor().execute(\"UPDATE users SET role='OWNER' WHERE id=1\")
 c.commit()
 print('Done')
 c.close()
 "
 ```
+
+> **Note:** Gunakan user MySQL `botfb` (bukan root). Password sesuai `.env` → `MYSQL_PASSWORD`.
 
 ---
 
@@ -390,34 +400,48 @@ c.close()
 | GET | `/api/v1/logs/publish-logs` | List API Logs |
 | GET | `/api/v1/logs/audit` | Audit Trail |
 | GET/PUT | `/api/v1/settings/` | App Config (OWNER) |
+| GET | `/api/v1/analytics/insights` | Post insights (sorted) |
+| GET | `/api/v1/analytics/summary` | Aggregated analytics |
+| GET | `/api/v1/analytics/ai-suggestions` | AI saran dari top posts |
 | GET | `/health` | Health Check |
 
 ---
 
-## � Deploy ke Coolify (Production)
+## 🚀 Deploy ke Coolify (Production)
 
-### Arsitektur di Coolify
+### Arsitektur (Single Domain)
+
+Semua jalan di **1 domain** — nginx serve frontend + proxy `/api` ke backend:
 
 ```
-                    ┌──────────────┐
-                    │   Coolify    │
-                    │   Reverse    │
-                    │   Proxy      │
-                    └──────┬───────┘
-                           │
-              ┌────────────┼────────────┐
-              │            │            │
-     ┌────────▼──┐  ┌──────▼────┐  ┌───▼──────┐
-     │ Frontend  │  │  Backend  │  │  Worker   │
-     │  (nginx)  │  │ (FastAPI) │  │ (Celery)  │
-     │  :80      │  │  :8000    │  │           │
-     └───────────┘  └────┬──────┘  └─────┬─────┘
-                         │               │
-                    ┌────▼────┐    ┌──────▼──────┐
-                    │  MySQL  │    │    Redis    │
-                    │  :3306  │    │    :6379    │
-                    └─────────┘    └─────────────┘
+       ┌─────────────────────────────────────┐
+       │          botfb.domain.com           │
+       └──────────────┬──────────────────────┘
+                      │
+                ┌─────▼──────┐
+                │   nginx    │ ← Frontend + Reverse Proxy
+                │   :80      │
+                └──┬─────┬───┘
+                   │     │
+          /app/*   │     │  /api/*
+        (static)   │     │
+                   │  ┌──▼──────┐
+                   │  │ Backend │
+                   │  │(FastAPI)│
+                   │  │ :8000   │
+                   │  └──┬──┬───┘
+                   │     │  │
+              ┌────┘     │  └──────┐
+              │          │         │
+       ┌──────▼──┐ ┌─────▼───┐ ┌───▼──────┐
+       │ Worker  │ │  MySQL  │ │  Redis   │
+       │(Celery) │ │  :3306  │ │  :6379   │
+       └─────────┘ └─────────┘ └──────────┘
 ```
+
+> **1 domain, 1 resource di Coolify.** nginx handle routing:
+> - `botfb.domain.com/` → React app (static)
+> - `botfb.domain.com/api/*` → FastAPI backend
 
 ### Metode 1: Docker Compose (Recommended)
 
@@ -447,19 +471,19 @@ git push -u origin main
 Di Coolify resource, buka **Environment Variables** dan tambahkan:
 
 ```env
-# ---- Database ----
-MYSQL_HOST=db
+# ---- Database (Coolify managed / external MySQL) ----
+MYSQL_HOST=your-mysql-hostname          # Hostname internal Coolify
 MYSQL_PORT=3306
 MYSQL_USER=botfb
-MYSQL_PASSWORD=ganti_password_kuat_123!
+MYSQL_PASSWORD=password_dari_coolify
 MYSQL_DATABASE=botfb
-MYSQL_ROOT_PASSWORD=ganti_root_password_456!
 
-# ---- Redis ----
-REDIS_URL=redis://redis:6379/0
+# ---- Redis (Coolify managed / external Redis) ----
+REDIS_URL=redis://your-redis-hostname:6379/0
 
 # ---- JWT ----
-JWT_SECRET_KEY=generate_random_64_char_string_openssl_rand_hex_64
+# Generate: openssl rand -hex 64
+JWT_SECRET_KEY=generate_random_64_char_string
 JWT_ALGORITHM=HS256
 JWT_ACCESS_TOKEN_EXPIRE_MINUTES=30
 JWT_REFRESH_TOKEN_EXPIRE_DAYS=7
@@ -473,12 +497,12 @@ APP_NAME=BotFB
 APP_ENV=production
 APP_DEBUG=false
 CORS_ORIGINS=https://botfb.domain.com
-BACKEND_URL=https://api.botfb.domain.com
+BACKEND_URL=https://botfb.domain.com
 
 # ---- Facebook (isi nanti dari dashboard Settings) ----
 FB_APP_ID=
 FB_APP_SECRET=
-FB_REDIRECT_URI=https://api.botfb.domain.com/api/v1/facebook/callback
+FB_REDIRECT_URI=https://botfb.domain.com/api/v1/facebook/callback
 FB_GRAPH_API_VERSION=v21.0
 
 # ---- AI (isi nanti dari dashboard Settings) ----
@@ -492,16 +516,19 @@ MAX_POSTS_PER_PAGE_PER_DAY=3
 MIN_POST_INTERVAL_MINUTES=240
 ```
 
-> **Tips:** Generate JWT secret: `openssl rand -hex 64`
+> **MySQL & Redis dibuat sendiri** di Coolify → Resources → Database.
+> Copy hostname internal dari Coolify ke `MYSQL_HOST` dan `REDIS_URL`.
 
 #### Step 4: Setup Domain di Coolify
 
-Buka **Settings** pada resource, lalu set domain:
+Buka **Settings** pada resource, set **1 domain saja** untuk service `frontend`:
 
 | Service | Domain | Port |
 |---------|--------|------|
 | **frontend** | `botfb.domain.com` | 80 |
-| **backend** | `api.botfb.domain.com` | 8000 |
+
+> Backend, Worker, MySQL, Redis **tidak perlu domain** — semua internal.
+> nginx di frontend otomatis proxy `/api/*` ke backend via Docker network.
 
 Coolify akan otomatis setup:
 - ✅ Reverse proxy (Traefik/Caddy)
@@ -524,47 +551,49 @@ Setelah deploy berhasil, buka **Terminal** di Coolify untuk container `backend`:
 alembic upgrade head
 ```
 
-#### Step 7: Register & Setup Admin
+#### Step 7: Setup Admin
 
-1. Buka `https://botfb.domain.com`
-2. Register akun pertama
-3. Buka terminal Coolify di container `backend`:
+1. Buka `https://botfb.domain.com/login`
+2. Buat akun pertama via terminal Coolify di container `backend`:
 
 ```bash
 python -c "
 import pymysql
-c = pymysql.connect(host='db', user='root', password='ganti_root_password_456!', database='botfb')
-c.cursor().execute(\"UPDATE users SET role='OWNER' WHERE id=1\")
+from app.security import hash_password
+c = pymysql.connect(host='db', user='botfb', password='YOUR_MYSQL_PASSWORD', database='botfb')
+cur = c.cursor()
+cur.execute(\"INSERT INTO users (email, hashed_password, full_name, role, is_active) VALUES (%s, %s, %s, 'OWNER', 1)\", ('admin@example.com', hash_password('password_kuat'), 'Admin'))
 c.commit()
-print('User upgraded to OWNER')
+print('Admin user created')
 c.close()
 "
 ```
 
-4. Login ulang → buka **Settings** → isi FB App & AI config
+3. Login dengan email & password yang sudah dibuat
+4. Buka **Settings** → isi FB App & AI config
 
 ---
 
 ### Metode 2: Service Terpisah
 
-Kalau mau kontrol per-service (misal MySQL sudah ada):
+Kalau mau kontrol per-service (misal MySQL sudah ada di Coolify):
 
-#### Frontend (Static Site)
+#### Frontend + Backend (single domain)
 
-1. Coolify → **+ Resource** → **Static Site** atau **Dockerfile**
-2. Git repo: sama
-3. **Dockerfile**: `./Dockerfile` (root project)
+1. Coolify → **+ Resource** → **Dockerfile**
+2. Git repo: project root
+3. **Dockerfile**: `./Dockerfile` (nginx serve React + proxy `/api` ke backend)
 4. Domain: `botfb.domain.com`
+5. Port: `80`
 
-#### Backend (Docker)
+#### Backend (no domain, internal)
 
 1. Coolify → **+ Resource** → **Dockerfile**
 2. Git repo: sama
 3. **Dockerfile**: `./backend/Dockerfile`
-4. Domain: `api.botfb.domain.com`
-5. Port: `8000`
-6. Health check: `/health`
-7. Environment variables: (sama seperti di atas)
+4. **Tidak perlu domain** — hanya bisa diakses via nginx proxy
+5. Health check: `/health`
+6. Environment variables: (sama seperti di atas)
 
 #### Celery Worker
 
@@ -603,15 +632,15 @@ Pakai **Coolify Database** resources:
 |------|--------|
 | Set `APP_ENV=production` | ⬜ |
 | Set `APP_DEBUG=false` | ⬜ |
-| Generate strong `JWT_SECRET_KEY` | ⬜ |
-| Generate `ENCRYPTION_KEY` | ⬜ |
-| Set strong MySQL passwords | ⬜ |
+| Generate strong `JWT_SECRET_KEY` (`openssl rand -hex 64`) | ⬜ |
+| Generate `ENCRYPTION_KEY` (Fernet key) | ⬜ |
+| Set strong `MYSQL_PASSWORD` | ⬜ |
 | Set `CORS_ORIGINS` ke domain production | ⬜ |
 | Update `FB_REDIRECT_URI` ke domain production | ⬜ |
 | Run `alembic upgrade head` | ⬜ |
-| Register admin + upgrade OWNER | ⬜ |
+| Create admin user via terminal | ⬜ |
 | Isi FB App & AI config di Settings | ⬜ |
-| Test health check: `curl https://api.domain.com/health` | ⬜ |
+| Test health check: `curl https://botfb.domain.com/api/v1/health` | ⬜ |
 | Verify Celery worker connected (check logs) | ⬜ |
 
 ---

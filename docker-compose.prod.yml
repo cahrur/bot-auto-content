@@ -1,51 +1,11 @@
 # ============================================================
 # BotFB — Docker Compose (Production) — Single Domain
-# Frontend + Backend on one domain via nginx reverse proxy
+# DB & Redis dikelola sendiri (Coolify managed / external)
+# Masukkan connection string via env di Coolify
 # Usage: docker compose -f docker-compose.prod.yml up -d --build
 # ============================================================
 
 services:
-  # ---- MySQL 8 ----
-  db:
-    image: mysql:8.0
-    restart: always
-    environment:
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-botfb}
-      MYSQL_USER: ${MYSQL_USER:-botfb}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change_me}
-      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
-    command: >
-      --default-authentication-plugin=mysql_native_password
-      --character-set-server=utf8mb4
-      --collation-server=utf8mb4_unicode_ci
-      --innodb-buffer-pool-size=512M
-      --max-connections=200
-    volumes:
-      - mysql_data:/var/lib/mysql
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 60s
-    networks:
-      - internal
-
-  # ---- Redis 7 ----
-  redis:
-    image: redis:7-alpine
-    restart: always
-    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-    networks:
-      - internal
-
   # ---- FastAPI Backend (internal, no port exposed) ----
   backend:
     build:
@@ -54,11 +14,6 @@ services:
     restart: always
     env_file:
       - .env
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
     networks:
       - internal
 
@@ -71,11 +26,6 @@ services:
     command: celery -A app.celery_app:celery_app worker -l warning -c 4 -Q default,publish --without-heartbeat
     env_file:
       - .env
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
     networks:
       - internal
 
@@ -88,11 +38,6 @@ services:
     command: celery -A app.celery_app:celery_app beat -l warning --pidfile=/tmp/celerybeat.pid
     env_file:
       - .env
-    depends_on:
-      db:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
     networks:
       - internal
 
@@ -109,12 +54,6 @@ services:
       - backend
     networks:
       - internal
-
-volumes:
-  mysql_data:
-    driver: local
-  redis_data:
-    driver: local
 
 networks:
   internal:
