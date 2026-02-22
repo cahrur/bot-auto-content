@@ -1,0 +1,38 @@
+# ============================================================
+# BotFB Backend — Python Dependencies
+# ============================================================
+
+# ---- Web Framework ----
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.18
+
+# ---- Database ----
+sqlalchemy[asyncio]==2.0.36
+alembic==1.14.1
+aiomysql==0.2.0
+pymysql==1.1.1
+cryptography==44.0.0
+
+# ---- Auth & Security ----
+python-jose[cryptography]==3.3.0
+passlib[argon2]==1.7.4
+argon2-cffi==23.1.0
+slowapi==0.1.9
+
+# ---- Celery & Queue ----
+celery[redis]==5.4.0
+redis==5.2.1
+
+# ---- HTTP Client ----
+httpx==0.28.1
+
+# ---- Config ----
+pydantic-settings==2.7.1
+pydantic[email]==2.10.5
+
+# ---- Logging ----
+structlog==24.4.0
+
+# ---- Utilities ----
+python-dateutil==2.9.0
