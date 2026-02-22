@@ -499,25 +499,14 @@ APP_DEBUG=false
 CORS_ORIGINS=https://botfb.domain.com
 BACKEND_URL=https://botfb.domain.com
 
-# ---- Facebook (isi nanti dari dashboard Settings) ----
-FB_APP_ID=
-FB_APP_SECRET=
-FB_REDIRECT_URI=https://botfb.domain.com/api/v1/facebook/callback
-FB_GRAPH_API_VERSION=v21.0
-
-# ---- AI (isi nanti dari dashboard Settings) ----
-AI_BASE_URL=https://api.openai.com/v1
-AI_API_KEY=
-AI_MODEL=gpt-4o-mini
-
 # ---- Rate Limiting ----
 RATE_LIMIT_PER_MINUTE=60
 MAX_POSTS_PER_PAGE_PER_DAY=3
 MIN_POST_INTERVAL_MINUTES=240
 ```
 
-> **MySQL & Redis dibuat sendiri** di Coolify → Resources → Database.
-> Copy hostname internal dari Coolify ke `MYSQL_HOST` dan `REDIS_URL`.
+> **Facebook & AI** tidak perlu di env — atur dari **dashboard Settings** setelah login.
+> **MySQL & Redis** — copy hostname internal dari Coolify.
 
 #### Step 4: Setup Domain di Coolify
 
