@@ -18,6 +18,7 @@ from slowapi.util import get_remote_address
 from app.config import get_settings
 from app.routers import auth, workspaces, facebook_pages, content_rules, drafts, schedules, logs
 from app.routers import settings as settings_router
+from app.routers import analytics
 
 settings = get_settings()
 
@@ -120,6 +121,7 @@ app.include_router(drafts.router, prefix=f"{API_V1}/drafts", tags=["Drafts"])
 app.include_router(schedules.router, prefix=f"{API_V1}/schedules", tags=["Schedules"])
 app.include_router(logs.router, prefix=f"{API_V1}/logs", tags=["Logs"])
 app.include_router(settings_router.router, prefix=f"{API_V1}/settings", tags=["Settings"])
+app.include_router(analytics.router, prefix=f"{API_V1}/analytics", tags=["Analytics"])
 
 
 # ---- Health Check ----

@@ -12,6 +12,7 @@ import {
     Sparkles,
     ChevronRight,
     Building2,
+    BarChart3,
 } from 'lucide-react'
 
 const NAV_ITEMS = [
@@ -23,6 +24,7 @@ const NAV_ITEMS = [
     { to: '/schedules', label: 'Schedules', icon: Calendar },
     { to: '/logs', label: 'Publish Logs', icon: ScrollText },
     { to: '/audit', label: 'Audit Log', icon: ScrollText },
+    { to: '/analytics', label: 'Analytics', icon: BarChart3 },
     { to: '/settings', label: 'Settings', icon: Settings },
 ]
 

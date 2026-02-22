@@ -11,6 +11,7 @@ from app.models.publish_job import PublishJob
 from app.models.publish_log import PublishLog
 from app.models.audit_log import AuditLog
 from app.models.app_setting import AppSetting
+from app.models.post_insight import PostInsight
 
 __all__ = [
     "User",
@@ -24,4 +25,5 @@ __all__ = [
     "PublishLog",
     "AuditLog",
     "AppSetting",
+    "PostInsight",
 ]

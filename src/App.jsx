@@ -11,6 +11,7 @@ import SchedulesPage from './pages/SchedulesPage'
 import PublishLogsPage from './pages/PublishLogsPage'
 import AuditLogsPage from './pages/AuditLogsPage'
 import SettingsPage from './pages/SettingsPage'
+import AnalyticsPage from './pages/AnalyticsPage'
 
 export default function App() {
     return (
@@ -35,6 +36,7 @@ export default function App() {
                 <Route path="/logs" element={<PublishLogsPage />} />
                 <Route path="/audit" element={<AuditLogsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/analytics" element={<AnalyticsPage />} />
             </Route>
 
             {/* Default redirect */}

@@ -20,6 +20,7 @@ celery_app = Celery(
     include=[
         "app.tasks.publish_task",
         "app.tasks.scheduler_task",
+        "app.tasks.fetch_insights_task",
     ],
 )
 
@@ -53,6 +54,11 @@ celery_app.conf.update(
         "check-pending-schedules": {
             "task": "app.tasks.scheduler_task.check_and_enqueue_schedules",
             "schedule": timedelta(seconds=60),
+            "options": {"queue": "default"},
+        },
+        "fetch-post-insights": {
+            "task": "fetch_insights",
+            "schedule": timedelta(hours=6),
             "options": {"queue": "default"},
         },
     },
