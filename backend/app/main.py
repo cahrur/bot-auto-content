@@ -58,7 +58,6 @@ app = FastAPI(
     description="Bot AI Auto Content & Auto Post/Schedule for Facebook Pages",
     version="1.0.0",
     lifespan=lifespan,
-    redirect_slashes=False,
     docs_url="/docs" if not settings.is_production else None,
     redoc_url="/redoc" if not settings.is_production else None,
 )
@@ -77,12 +76,13 @@ app.add_middleware(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# ---- Middleware: Strip Trailing Slash ----
+# ---- Middleware: Strip Trailing Slash (non-GET only) ----
 @app.middleware("http")
 async def strip_trailing_slash(request: Request, call_next):
-    """Strip trailing slashes to prevent 405 on POST/PUT/PATCH with SPA catch-all."""
+    """Strip trailing slashes for non-GET methods to prevent 405 with SPA catch-all.
+    GET requests use FastAPI's redirect_slashes (307 redirect) instead."""
     path = request.scope.get("path", "")
-    if path != "/" and path.endswith("/"):
+    if request.method != "GET" and path != "/" and path.endswith("/"):
         request.scope["path"] = path.rstrip("/")
     return await call_next(request)
 
@@ -166,7 +166,11 @@ else:
 # Catch-all: serve index.html for SPA routing (MUST be last route)
 @app.get("/{full_path:path}", include_in_schema=False)
 async def serve_spa(full_path: str):
-    """Serve React SPA for all non-API routes."""
+    """Serve React SPA for all non-API routes. Never serve HTML for /api/* paths."""
+    # API routes should never return HTML — return proper 404
+    if full_path.startswith("api/"):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+
     index_file = STATIC_DIR / "index.html"
 
     if not index_file.exists():
