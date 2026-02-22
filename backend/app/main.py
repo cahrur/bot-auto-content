@@ -137,23 +137,38 @@ async def health_check():
 # ---- Serve React SPA in production ----
 import os
 from pathlib import Path
+from starlette.staticfiles import StaticFiles
+from starlette.responses import FileResponse, JSONResponse
 
 STATIC_DIR = Path("/app/static")
 
-if STATIC_DIR.exists() and (STATIC_DIR / "index.html").exists():
-    from starlette.staticfiles import StaticFiles
-    from starlette.responses import FileResponse
+logger_main = structlog.get_logger()
 
-    # Serve static assets (js, css, images)
-    app.mount("/assets", StaticFiles(directory=str(STATIC_DIR / "assets")), name="assets")
+# Mount /assets if exists (Vite build output)
+_assets_dir = STATIC_DIR / "assets"
+if _assets_dir.exists():
+    app.mount("/assets", StaticFiles(directory=str(_assets_dir)), name="assets")
+    logger_main.info("spa_assets_mounted", path=str(_assets_dir))
+else:
+    logger_main.warning("spa_assets_not_found", path=str(_assets_dir))
 
-    # Catch-all: serve index.html for SPA routing
-    @app.get("/{full_path:path}", include_in_schema=False)
-    async def serve_spa(full_path: str):
-        """Serve React SPA for all non-API routes."""
-        # Check if it's a static file
-        file_path = STATIC_DIR / full_path
-        if full_path and file_path.exists() and file_path.is_file():
-            return FileResponse(str(file_path))
-        # Otherwise serve index.html (SPA routing)
-        return FileResponse(str(STATIC_DIR / "index.html"))
+
+# Catch-all: serve index.html for SPA routing (MUST be last route)
+@app.get("/{full_path:path}", include_in_schema=False)
+async def serve_spa(full_path: str):
+    """Serve React SPA for all non-API routes."""
+    index_file = STATIC_DIR / "index.html"
+
+    if not index_file.exists():
+        return JSONResponse(
+            {"detail": "Frontend not built. Static dir: " + str(STATIC_DIR), "exists": STATIC_DIR.exists()},
+            status_code=404,
+        )
+
+    # Check if it's a specific static file
+    file_path = STATIC_DIR / full_path
+    if full_path and file_path.exists() and file_path.is_file():
+        return FileResponse(str(file_path))
+
+    # SPA fallback
+    return FileResponse(str(index_file))
