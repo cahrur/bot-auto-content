@@ -17,7 +17,7 @@ export default function SettingsPage() {
 
     const { data: settings, isLoading } = useQuery({
         queryKey: ['settings'],
-        queryFn: () => api.get('/settings/').then(r => r.data),
+        queryFn: () => api.get('/settings/').then(r => Array.isArray(r.data) ? r.data : []),
     })
 
     useEffect(() => {
