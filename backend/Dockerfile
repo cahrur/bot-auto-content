@@ -1,39 +1,31 @@
-# syntax=docker/dockerfile:1
 # ============================================================
 # Backend Dockerfile — Multi-stage (FastAPI + Celery)
-# BuildKit cache mount for pip
 # ============================================================
 
-# Stage 1: Install dependencies (cached unless requirements.txt changes)
+# Stage 1: Install dependencies
 FROM python:3.11-slim AS deps
 WORKDIR /app
 
-# System deps for mysqlclient / cryptography
 RUN apt-get update && \
     apt-get install -y --no-install-recommends gcc libmariadb-dev && \
     rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
-RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-compile -r requirements.txt
+RUN pip install --no-cache-dir --no-compile -r requirements.txt
 
-# Stage 2: Production runtime (slim, no build tools)
+# Stage 2: Production runtime
 FROM python:3.11-slim AS runtime
 WORKDIR /app
 
-# Runtime deps only
 RUN apt-get update && \
     apt-get install -y --no-install-recommends libmariadb3 curl && \
     rm -rf /var/lib/apt/lists/*
 
-# Copy installed packages from deps stage
 COPY --from=deps /usr/local/lib/python3.11/site-packages /usr/local/lib/python3.11/site-packages
 COPY --from=deps /usr/local/bin /usr/local/bin
 
-# Copy application code
 COPY . .
 
-# Non-root user for security
 RUN groupadd -r appuser && useradd -r -g appuser appuser && \
     chown -R appuser:appuser /app
 USER appuser
