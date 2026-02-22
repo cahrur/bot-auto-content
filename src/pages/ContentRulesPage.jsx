@@ -8,12 +8,12 @@ export default function ContentRulesPage() {
     const [showForm, setShowForm] = useState(false)
     const [form, setForm] = useState({ brand_voice: '', tone: 'professional', products_description: '', target_persona: '', pain_points: '', posting_goal: 'engagement', banned_words: '', cta_format: '', max_caption_length: 2000, language: 'id' })
 
-    const { data: workspaces } = useQuery({ queryKey: ['workspaces'], queryFn: () => api.get('/workspaces').then((r) => r.data) })
+    const { data: workspaces } = useQuery({ queryKey: ['workspaces'], queryFn: () => api.get('/workspaces').then((r) => Array.isArray(r.data) ? r.data : []) })
     const workspaceId = workspaces?.[0]?.id
 
     const { data: rules, isLoading } = useQuery({
         queryKey: ['content-rules', workspaceId],
-        queryFn: () => api.get('/content-rules', { params: { workspace_id: workspaceId } }).then((r) => r.data),
+        queryFn: () => api.get('/content-rules', { params: { workspace_id: workspaceId } }).then((r) => Array.isArray(r.data) ? r.data : []),
         enabled: !!workspaceId,
     })
 

@@ -7,14 +7,14 @@ export default function FacebookPagesPage() {
 
     const { data: workspaces } = useQuery({
         queryKey: ['workspaces'],
-        queryFn: () => api.get('/workspaces').then((r) => r.data),
+        queryFn: () => api.get('/workspaces').then((r) => Array.isArray(r.data) ? r.data : []),
     })
 
     const workspaceId = workspaces?.[0]?.id
 
     const { data: pages, isLoading } = useQuery({
         queryKey: ['fb-pages', workspaceId],
-        queryFn: () => api.get('/facebook/pages', { params: { workspace_id: workspaceId } }).then((r) => r.data),
+        queryFn: () => api.get('/facebook/pages', { params: { workspace_id: workspaceId } }).then((r) => Array.isArray(r.data) ? r.data : []),
         enabled: !!workspaceId,
     })
 

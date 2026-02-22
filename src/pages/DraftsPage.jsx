@@ -11,19 +11,19 @@ export default function DraftsPage() {
     const [filter, setFilter] = useState('')
     const [generating, setGenerating] = useState(false)
 
-    const { data: workspaces } = useQuery({ queryKey: ['workspaces'], queryFn: () => api.get('/workspaces').then(r => r.data) })
+    const { data: workspaces } = useQuery({ queryKey: ['workspaces'], queryFn: () => api.get('/workspaces').then(r => Array.isArray(r.data) ? r.data : []) })
     const workspaceId = workspaces?.[0]?.id
 
     const { data: pages } = useQuery({
         queryKey: ['fb-pages', workspaceId],
-        queryFn: () => api.get('/facebook/pages', { params: { workspace_id: workspaceId } }).then(r => r.data),
+        queryFn: () => api.get('/facebook/pages', { params: { workspace_id: workspaceId } }).then(r => Array.isArray(r.data) ? r.data : []),
         enabled: !!workspaceId,
     })
     const pageId = pages?.[0]?.id
 
     const { data: drafts, isLoading } = useQuery({
         queryKey: ['drafts', workspaceId, filter],
-        queryFn: () => api.get('/drafts', { params: { workspace_id: workspaceId, ...(filter && { status_filter: filter }) } }).then(r => r.data),
+        queryFn: () => api.get('/drafts', { params: { workspace_id: workspaceId, ...(filter && { status_filter: filter }) } }).then(r => Array.isArray(r.data) ? r.data : []),
         enabled: !!workspaceId,
     })
 

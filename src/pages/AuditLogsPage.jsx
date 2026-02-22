@@ -15,7 +15,7 @@ const ACTION_COLORS = {
 export default function AuditLogsPage() {
     const { data: logs, isLoading } = useQuery({
         queryKey: ['audit-logs'],
-        queryFn: () => api.get('/logs/audit').then(r => r.data),
+        queryFn: () => api.get('/logs/audit').then(r => Array.isArray(r.data) ? r.data : []),
     })
 
     return (

@@ -12,15 +12,15 @@ export default function SchedulesPage() {
 
     const { data: schedules, isLoading } = useQuery({
         queryKey: ['schedules'],
-        queryFn: () => api.get('/schedules').then(r => r.data),
+        queryFn: () => api.get('/schedules').then(r => Array.isArray(r.data) ? r.data : []),
     })
 
-    const { data: workspaces } = useQuery({ queryKey: ['workspaces'], queryFn: () => api.get('/workspaces').then(r => r.data) })
+    const { data: workspaces } = useQuery({ queryKey: ['workspaces'], queryFn: () => api.get('/workspaces').then(r => Array.isArray(r.data) ? r.data : []) })
     const workspaceId = workspaces?.[0]?.id
 
     const { data: approvedDrafts } = useQuery({
         queryKey: ['drafts-approved', workspaceId],
-        queryFn: () => api.get('/drafts', { params: { workspace_id: workspaceId, status_filter: 'approved' } }).then(r => r.data),
+        queryFn: () => api.get('/drafts', { params: { workspace_id: workspaceId, status_filter: 'approved' } }).then(r => Array.isArray(r.data) ? r.data : []),
         enabled: !!workspaceId,
     })
 

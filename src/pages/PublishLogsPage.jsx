@@ -8,13 +8,13 @@ const STATUS_COLOR = { completed: 'text-emerald-400', failed: 'text-rose-400', p
 export default function PublishLogsPage() {
     const { data: jobs, isLoading } = useQuery({
         queryKey: ['publish-jobs'],
-        queryFn: () => api.get('/logs/publish-jobs').then(r => r.data),
+        queryFn: () => api.get('/logs/publish-jobs').then(r => Array.isArray(r.data) ? r.data : []),
         refetchInterval: 10000,
     })
 
     const { data: logs } = useQuery({
         queryKey: ['publish-logs'],
-        queryFn: () => api.get('/logs/publish-logs').then(r => r.data),
+        queryFn: () => api.get('/logs/publish-logs').then(r => Array.isArray(r.data) ? r.data : []),
         refetchInterval: 10000,
     })
 

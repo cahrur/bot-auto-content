@@ -12,7 +12,7 @@ export default function WorkspacesPage() {
 
     const { data: workspaces, isLoading } = useQuery({
         queryKey: ['workspaces'],
-        queryFn: () => api.get('/workspaces').then((r) => r.data),
+        queryFn: () => api.get('/workspaces').then((r) => Array.isArray(r.data) ? r.data : []),
     })
 
     const createMutation = useMutation({
