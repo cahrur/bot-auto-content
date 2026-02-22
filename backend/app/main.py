@@ -123,7 +123,6 @@ app.include_router(logs.router, prefix=f"{API_V1}/logs", tags=["Logs"])
 app.include_router(settings_router.router, prefix=f"{API_V1}/settings", tags=["Settings"])
 app.include_router(analytics.router, prefix=f"{API_V1}/analytics", tags=["Analytics"])
 
-
 # ---- Health Check ----
 @app.get("/health", tags=["System"])
 async def health_check():
@@ -133,3 +132,28 @@ async def health_check():
         "app": settings.APP_NAME,
         "env": settings.APP_ENV,
     }
+
+
+# ---- Serve React SPA in production ----
+import os
+from pathlib import Path
+
+STATIC_DIR = Path("/app/static")
+
+if STATIC_DIR.exists() and (STATIC_DIR / "index.html").exists():
+    from starlette.staticfiles import StaticFiles
+    from starlette.responses import FileResponse
+
+    # Serve static assets (js, css, images)
+    app.mount("/assets", StaticFiles(directory=str(STATIC_DIR / "assets")), name="assets")
+
+    # Catch-all: serve index.html for SPA routing
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        """Serve React SPA for all non-API routes."""
+        # Check if it's a static file
+        file_path = STATIC_DIR / full_path
+        if full_path and file_path.exists() and file_path.is_file():
+            return FileResponse(str(file_path))
+        # Otherwise serve index.html (SPA routing)
+        return FileResponse(str(STATIC_DIR / "index.html"))
