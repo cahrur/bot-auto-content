@@ -9,8 +9,8 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm install --legacy-peer-deps
 COPY src/ src/
-COPY public/ public/
-COPY index.html vite.config.js tailwind.config.js postcss.config.js ./
+COPY index.html vite.config.js ./
+COPY tailwind.config.js postcss.config.js ./
 ARG VITE_API_URL=/api
 ENV VITE_API_URL=${VITE_API_URL}
 RUN npm run build
