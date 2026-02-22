@@ -77,6 +77,15 @@ app.add_middleware(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+# ---- Middleware: Strip Trailing Slash ----
+@app.middleware("http")
+async def strip_trailing_slash(request: Request, call_next):
+    """Strip trailing slashes to prevent 405 on POST/PUT/PATCH with SPA catch-all."""
+    path = request.scope.get("path", "")
+    if path != "/" and path.endswith("/"):
+        request.scope["path"] = path.rstrip("/")
+    return await call_next(request)
+
 
 # ---- Middleware: Request ID + Logging ----
 @app.middleware("http")
