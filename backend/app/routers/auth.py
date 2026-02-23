@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +23,7 @@ from app.security import (
     decode_token,
     verify_password,
 )
+from app.services.audit_service import log_action
 
 router = APIRouter()
 settings = get_settings()
@@ -30,7 +31,7 @@ logger = structlog.get_logger()
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
+async def login(data: UserLogin, request: Request, db: AsyncSession = Depends(get_db)):
     """Login and receive JWT tokens."""
     result = await db.execute(select(User).where(User.email == data.email))
     user = result.scalar_one_or_none()
@@ -51,6 +52,11 @@ async def login(data: UserLogin, db: AsyncSession = Depends(get_db)):
     refresh_token = create_refresh_token(data={"sub": str(user.id)})
 
     logger.info("user_logged_in", user_id=user.id)
+
+    await log_action(
+        db, action="login", resource_type="user",
+        resource_id=user.id, user_id=user.id, request=request,
+    )
 
     return TokenResponse(
         access_token=access_token,

@@ -2,8 +2,7 @@
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,24 +10,10 @@ from app.database import get_db
 from app.dependencies import get_current_user, require_role
 from app.models.app_setting import AppSetting
 from app.models.user import UserRole
+from app.schemas.settings import SettingOut, SettingUpdate
+from app.services.audit_service import log_action
 
 router = APIRouter()
-
-
-class SettingOut(BaseModel):
-    key: str
-    value: Optional[str] = None
-    label: Optional[str] = None
-    group: str
-    is_secret: int = 0
-
-    class Config:
-        from_attributes = True
-
-
-class SettingUpdate(BaseModel):
-    key: str
-    value: Optional[str] = None
 
 
 # Default settings to auto-seed
@@ -95,6 +80,7 @@ async def get_settings(
 @router.put("", response_model=dict)
 async def update_settings(
     updates: List[SettingUpdate],
+    request: Request,
     db: AsyncSession = Depends(get_db),
     _user=Depends(require_role(UserRole.OWNER)),
 ):
@@ -114,4 +100,12 @@ async def update_settings(
             updated += 1
 
     await db.commit()
+
+    if updated:
+        await log_action(
+            db, action="settings.update", resource_type="app_setting",
+            details={"keys_updated": [u.key for u in updates]},
+            request=request,
+        )
+
     return {"updated": updated}

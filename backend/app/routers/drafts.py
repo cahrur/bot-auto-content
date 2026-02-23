@@ -3,7 +3,7 @@
 from typing import List
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +23,7 @@ from app.schemas.draft_post import (
 from app.helpers.settings_reader import get_ai_settings
 from app.security import generate_dedup_hash
 from app.services.ai_service import AIService
+from app.services.audit_service import log_action
 
 router = APIRouter()
 logger = structlog.get_logger()
@@ -31,6 +32,7 @@ logger = structlog.get_logger()
 @router.post("", response_model=DraftPostResponse, status_code=status.HTTP_201_CREATED)
 async def create_draft(
     data: DraftPostCreate,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -49,6 +51,10 @@ async def create_draft(
     await db.flush()
     await db.refresh(draft)
     logger.info("draft_created", draft_id=draft.id, user_id=current_user.id)
+    await log_action(
+        db, action="draft.create", resource_type="draft_post",
+        resource_id=draft.id, user_id=current_user.id, request=request,
+    )
     return draft
 
 
@@ -185,6 +191,7 @@ async def update_draft(
 async def approve_or_reject(
     draft_id: int,
     data: DraftApproval,
+    request: Request,
     current_user: User = Depends(require_role([UserRole.OWNER, UserRole.ADMIN])),
     db: AsyncSession = Depends(get_db),
 ):
@@ -205,12 +212,18 @@ async def approve_or_reject(
     await db.flush()
     await db.refresh(draft)
     logger.info("draft_reviewed", draft_id=draft_id, action=data.action, user_id=current_user.id)
+    await log_action(
+        db, action=f"draft.{data.action}", resource_type="draft_post",
+        resource_id=draft_id, user_id=current_user.id, request=request,
+        details={"reason": data.reason},
+    )
     return draft
 
 
 @router.delete("/{draft_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_draft(
     draft_id: int,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -220,4 +233,8 @@ async def delete_draft(
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
     await db.delete(draft)
+    await log_action(
+        db, action="draft.delete", resource_type="draft_post",
+        resource_id=draft_id, user_id=current_user.id, request=request,
+    )
     logger.info("draft_deleted", draft_id=draft_id)

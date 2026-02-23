@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from typing import List
 
 import structlog
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +14,7 @@ from app.models.draft_post import DraftPost, DraftStatus
 from app.models.post_schedule import PostSchedule, ScheduleStatus
 from app.models.user import User
 from app.schemas.schedule import ScheduleCreate, ScheduleResponse, ScheduleUpdate
+from app.services.audit_service import log_action
 
 router = APIRouter()
 logger = structlog.get_logger()
@@ -22,6 +23,7 @@ logger = structlog.get_logger()
 @router.post("", response_model=ScheduleResponse, status_code=status.HTTP_201_CREATED)
 async def create_schedule(
     data: ScheduleCreate,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -55,6 +57,11 @@ async def create_schedule(
     await db.flush()
     await db.refresh(schedule)
     logger.info("schedule_created", schedule_id=schedule.id, draft_id=data.draft_id)
+    await log_action(
+        db, action="schedule.create", resource_type="post_schedule",
+        resource_id=schedule.id, user_id=current_user.id, request=request,
+        details={"draft_id": data.draft_id, "publish_at": data.publish_at.isoformat()},
+    )
     return schedule
 
 
