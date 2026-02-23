@@ -3,6 +3,7 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from app.helpers.settings_reader import get_ai_settings
 from pydantic import BaseModel
 from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -219,7 +220,17 @@ async def get_ai_suggestions(
     ])
 
     # Generate AI suggestions
-    ai = AIService()
+    ai_cfg = await get_ai_settings(db)
+    if not ai_cfg["api_key"]:
+        raise HTTPException(
+            status_code=400,
+            detail="AI API Key belum dikonfigurasi. Isi di Settings → AI / LLM.",
+        )
+    ai = AIService(
+        base_url=ai_cfg["base_url"],
+        api_key=ai_cfg["api_key"],
+        model=ai_cfg["model"],
+    )
 
     topic_hint = f'\nTopik yang diminta: "{topic}"' if topic else ""
 

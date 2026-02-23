@@ -33,6 +33,7 @@ class DraftPost(Base):
     hashtags_json: Mapped[dict] = mapped_column(JSON, default=list, nullable=False)
     assets_json: Mapped[dict] = mapped_column(JSON, default=list, nullable=False)
     ai_metadata_json: Mapped[dict] = mapped_column(JSON, default=dict, nullable=False)
+    facebook_post_id: Mapped[str] = mapped_column(String(255), nullable=True, index=True)
     dedup_hash: Mapped[str] = mapped_column(String(64), nullable=True, index=True)
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(

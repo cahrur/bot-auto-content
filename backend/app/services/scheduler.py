@@ -17,13 +17,16 @@ from app.helpers.settings_reader import get_fb_settings
 from app.models.draft_post import DraftPost, DraftStatus
 from app.models.facebook_page import FacebookPage
 from app.models.oauth_token import OAuthToken
+from app.models.post_insight import PostInsight
 from app.models.post_schedule import PostSchedule, ScheduleStatus
 from app.security import decrypt_token
 from app.services.facebook_service import FacebookService
+from app.services.insights_service import InsightsService
 
 logger = structlog.get_logger()
 
 CHECK_INTERVAL_SECONDS = 60  # Check every minute
+INSIGHTS_INTERVAL_SECONDS = 6 * 60 * 60  # Fetch insights every 6 hours
 
 
 async def publish_single_schedule(schedule: PostSchedule, db: AsyncSession) -> bool:
@@ -93,14 +96,25 @@ async def publish_single_schedule(schedule: PostSchedule, db: AsyncSession) -> b
             )
 
         # Success!
+        fb_post_id = result_data.get("fb_post_id")
         schedule.status = ScheduleStatus.PUBLISHED
         draft.status = DraftStatus.PUBLISHED
+        draft.facebook_post_id = fb_post_id
+
+        # Create initial PostInsight record for tracking
+        if fb_post_id:
+            insight = PostInsight(
+                draft_post_id=draft.id,
+                facebook_post_id=fb_post_id,
+                page_id=draft.page_id,
+            )
+            db.add(insight)
 
         logger.info(
             "scheduler_published",
             schedule_id=schedule.id,
             draft_id=draft.id,
-            fb_post_id=result_data.get("fb_post_id"),
+            fb_post_id=fb_post_id,
         )
         return True
 
@@ -148,6 +162,87 @@ async def check_and_publish():
         except Exception as e:
             logger.error("scheduler_check_error", error=str(e))
             await db.rollback()
+
+
+async def fetch_all_insights():
+    """Fetch updated insights for all published posts with a facebook_post_id."""
+    async with async_session_factory() as db:
+        try:
+            # Find all PostInsight records that have a facebook_post_id
+            result = await db.execute(
+                select(PostInsight, DraftPost.page_id)
+                .join(DraftPost, DraftPost.id == PostInsight.draft_post_id)
+                .where(PostInsight.facebook_post_id.isnot(None))
+            )
+            rows = result.all()
+
+            if not rows:
+                return
+
+            logger.info("insights_fetch_starting", count=len(rows))
+
+            fb_cfg = await get_fb_settings(db)
+            service = InsightsService(api_version=fb_cfg.get("graph_version", "v21.0"))
+
+            fetched = 0
+            for insight, page_id in rows:
+                try:
+                    # Get page token
+                    token_result = await db.execute(
+                        select(OAuthToken)
+                        .where(OAuthToken.facebook_page_id == page_id)
+                        .order_by(OAuthToken.created_at.desc())
+                    )
+                    token_record = token_result.scalar_one_or_none()
+                    if not token_record:
+                        continue
+
+                    page_token = decrypt_token(token_record.encrypted_access_token)
+
+                    # Fetch metrics from Facebook
+                    metrics = await service.get_post_insights(
+                        insight.facebook_post_id, page_token
+                    )
+
+                    # Update insight record
+                    for key, val in metrics.items():
+                        if hasattr(insight, key):
+                            setattr(insight, key, val)
+
+                    insight.engagement_rate = InsightsService.calculate_engagement_rate(metrics)
+                    insight.performance_score = InsightsService.calculate_performance_score(metrics)
+                    insight.raw_data = metrics
+                    fetched += 1
+
+                except Exception as e:
+                    logger.warning(
+                        "insight_fetch_error",
+                        insight_id=insight.id,
+                        error=str(e),
+                    )
+
+            await db.commit()
+            logger.info("insights_fetched", count=fetched)
+
+        except Exception as e:
+            logger.error("insights_fetch_loop_error", error=str(e))
+            await db.rollback()
+
+
+async def insights_loop():
+    """Background loop — fetch insights every INSIGHTS_INTERVAL_SECONDS."""
+    logger.info("insights_loop_started", interval_hours=INSIGHTS_INTERVAL_SECONDS // 3600)
+
+    # Wait 5 minutes before first fetch (let the app stabilize)
+    await asyncio.sleep(300)
+
+    while True:
+        try:
+            await fetch_all_insights()
+        except Exception as e:
+            logger.error("insights_loop_error", error=str(e))
+
+        await asyncio.sleep(INSIGHTS_INTERVAL_SECONDS)
 
 
 async def scheduler_loop():

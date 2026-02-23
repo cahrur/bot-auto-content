@@ -49,19 +49,26 @@ limiter = Limiter(key_func=get_remote_address, default_limits=[f"{settings.RATE_
 async def lifespan(app: FastAPI):
     """Application startup and shutdown events."""
     import asyncio
-    from app.services.scheduler import scheduler_loop
+    from app.services.scheduler import scheduler_loop, insights_loop
 
     logger.info("botfb_starting", env=settings.APP_ENV)
 
     # Start background scheduler
     scheduler_task = asyncio.create_task(scheduler_loop())
+    # Start background insights fetcher (every 6 hours)
+    insights_task = asyncio.create_task(insights_loop())
 
     yield
 
-    # Cancel scheduler on shutdown
+    # Cancel background tasks on shutdown
     scheduler_task.cancel()
+    insights_task.cancel()
     try:
         await scheduler_task
+    except asyncio.CancelledError:
+        pass
+    try:
+        await insights_task
     except asyncio.CancelledError:
         pass
     logger.info("botfb_shutting_down")

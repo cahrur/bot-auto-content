@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models.draft_post import DraftPost
-from app.models.publish_log import PublishLog
 from app.models.oauth_token import OAuthToken
 from app.models.post_insight import PostInsight
 from app.security import decrypt_token
@@ -32,27 +31,26 @@ def _get_sync_engine():
 def fetch_insights_task(self):
     """Fetch insights for all published posts (runs every 6 hours via beat)."""
     engine = _get_sync_engine()
-    service = InsightsService(api_version=settings.FB_GRAPH_API_VERSION)
+    service = InsightsService(api_version=getattr(settings, "FB_GRAPH_API_VERSION", "v21.0"))
 
     with Session(engine) as db:
-        # Get all published drafts that have a facebook_post_id in publish_logs
+        # Get all published drafts that have a facebook_post_id
         published = db.execute(
-            select(DraftPost, PublishLog)
-            .join(PublishLog, PublishLog.draft_post_id == DraftPost.id)
+            select(DraftPost)
             .where(DraftPost.status == "published")
-            .where(PublishLog.fb_post_id.isnot(None))
-        ).all()
+            .where(DraftPost.facebook_post_id.isnot(None))
+        ).scalars().all()
 
         if not published:
             logger.info("no_published_posts_to_fetch_insights")
             return {"fetched": 0}
 
         fetched = 0
-        for draft, pub_log in published:
+        for draft in published:
             try:
                 # Get page token
                 token_row = db.execute(
-                    select(OAuthToken).where(OAuthToken.page_id == draft.page_id)
+                    select(OAuthToken).where(OAuthToken.facebook_page_id == draft.page_id)
                 ).scalar_one_or_none()
 
                 if not token_row:
@@ -62,7 +60,7 @@ def fetch_insights_task(self):
 
                 # Fetch insights from Graph API
                 metrics = asyncio.get_event_loop().run_until_complete(
-                    service.get_post_insights(pub_log.fb_post_id, page_token)
+                    service.get_post_insights(draft.facebook_post_id, page_token)
                 )
 
                 engagement_rate = InsightsService.calculate_engagement_rate(metrics)
@@ -82,7 +80,7 @@ def fetch_insights_task(self):
                 else:
                     insight = PostInsight(
                         draft_post_id=draft.id,
-                        facebook_post_id=pub_log.fb_post_id,
+                        facebook_post_id=draft.facebook_post_id,
                         page_id=draft.page_id,
                         engagement_rate=engagement_rate,
                         performance_score=performance_score,
