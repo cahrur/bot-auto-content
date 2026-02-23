@@ -37,7 +37,7 @@ async def start_oauth(
     params = urlencode({
         "client_id": fb_cfg["app_id"],
         "redirect_uri": fb_cfg["redirect_uri"],
-        "scope": "pages_manage_posts,pages_read_engagement,pages_show_list",
+        "scope": "pages_manage_posts,pages_read_engagement,pages_show_list,business_management",
         "state": str(workspace_id),
         "response_type": "code",
     })
