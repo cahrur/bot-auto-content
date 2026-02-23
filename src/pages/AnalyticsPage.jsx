@@ -81,17 +81,17 @@ export default function AnalyticsPage() {
 
     const { data: summary, isLoading: loadingSummary } = useQuery({
         queryKey: ['analytics-summary'],
-        queryFn: () => api.get('/analytics/summary/').then(r => r.data),
+        queryFn: () => api.get('/analytics/summary').then(r => r.data),
     })
 
     const { data: insights, isLoading: loadingInsights } = useQuery({
         queryKey: ['analytics-insights'],
-        queryFn: () => api.get('/analytics/insights/').then(r => r.data),
+        queryFn: () => api.get('/analytics/insights').then(r => Array.isArray(r.data) ? r.data : []),
     })
 
     const { data: suggestions, isLoading: loadingSuggestions, refetch: refetchSuggestions } = useQuery({
         queryKey: ['analytics-suggestions', sugTopic],
-        queryFn: () => api.get('/analytics/ai-suggestions/', { params: { topic: sugTopic || undefined } }).then(r => r.data),
+        queryFn: () => api.get('/analytics/ai-suggestions', { params: { topic: sugTopic || undefined } }).then(r => r.data),
         enabled: tab === 'ai',
     })
 

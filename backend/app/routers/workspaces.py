@@ -17,7 +17,7 @@ router = APIRouter()
 logger = structlog.get_logger()
 
 
-@router.post("/", response_model=WorkspaceResponse, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=WorkspaceResponse, status_code=status.HTTP_201_CREATED)
 async def create_workspace(
     data: WorkspaceCreate,
     current_user: User = Depends(get_current_user),

@@ -17,7 +17,7 @@ export default function SettingsPage() {
 
     const { data: settings, isLoading } = useQuery({
         queryKey: ['settings'],
-        queryFn: () => api.get('/settings/').then(r => Array.isArray(r.data) ? r.data : []),
+        queryFn: () => api.get('/settings').then(r => Array.isArray(r.data) ? r.data : []),
     })
 
     useEffect(() => {
@@ -29,7 +29,7 @@ export default function SettingsPage() {
     }, [settings])
 
     const updateMutation = useMutation({
-        mutationFn: (updates) => api.put('/settings/', updates),
+        mutationFn: (updates) => api.put('/settings', updates),
         onSuccess: () => {
             queryClient.invalidateQueries(['settings'])
             setSaved(true)

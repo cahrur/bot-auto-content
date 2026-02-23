@@ -78,7 +78,7 @@ async def get_settings(
     return settings
 
 
-@router.put("/", response_model=dict)
+@router.put("", response_model=dict)
 async def update_settings(
     updates: List[SettingUpdate],
     db: AsyncSession = Depends(get_db),
