@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import { Settings, Facebook, Sparkles, Shield, Save, Eye, EyeOff, CheckCircle } from 'lucide-react'
+import { Settings, Facebook, Sparkles, Shield, Save, Eye, EyeOff, CheckCircle, Bot } from 'lucide-react'
 
 const GROUP_META = {
     facebook: { label: 'Facebook App', icon: Facebook, color: 'from-blue-600 to-blue-400', desc: 'Konfigurasi Facebook App untuk OAuth & posting' },
     ai: { label: 'AI / LLM', icon: Sparkles, color: 'from-purple-600 to-purple-400', desc: 'Konfigurasi API untuk AI content generation' },
     posting: { label: 'Posting Rules', icon: Shield, color: 'from-emerald-600 to-emerald-400', desc: 'Batasan dan aturan posting otomatis' },
+    autopilot: { label: 'Auto-Pilot 🤖', icon: Bot, color: 'from-amber-600 to-orange-400', desc: 'Auto generate konten AI & auto schedule posting' },
 }
 
 export default function SettingsPage() {

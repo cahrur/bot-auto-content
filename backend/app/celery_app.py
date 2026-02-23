@@ -21,6 +21,7 @@ celery_app = Celery(
         "app.tasks.publish_task",
         "app.tasks.scheduler_task",
         "app.tasks.fetch_insights_task",
+        "app.tasks.autopilot_task",
     ],
 )
 
@@ -58,6 +59,11 @@ celery_app.conf.update(
         },
         "fetch-post-insights": {
             "task": "fetch_insights",
+            "schedule": timedelta(hours=6),
+            "options": {"queue": "default"},
+        },
+        "run-autopilot": {
+            "task": "run_autopilot",
             "schedule": timedelta(hours=6),
             "options": {"queue": "default"},
         },

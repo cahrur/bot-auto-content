@@ -22,6 +22,7 @@ from app.models.draft_post import DraftPost, DraftStatus
 from app.models.facebook_page import FacebookPage
 from app.models.oauth_token import OAuthToken
 from app.models.post_schedule import PostSchedule, ScheduleStatus
+from app.models.post_insight import PostInsight
 from app.models.publish_job import JobStatus, PublishJob
 from app.models.publish_log import PublishLog
 from app.security import decrypt_token, redact_token
@@ -148,6 +149,16 @@ async def _publish(job_id: int) -> dict:
             job.status = JobStatus.COMPLETED
             schedule.status = ScheduleStatus.PUBLISHED
             draft.status = DraftStatus.PUBLISHED
+            draft.facebook_post_id = publish_result["fb_post_id"]
+
+            # Create PostInsight record for insights tracking
+            if publish_result["fb_post_id"]:
+                insight = PostInsight(
+                    draft_post_id=draft.id,
+                    facebook_post_id=publish_result["fb_post_id"],
+                    page_id=draft.page_id,
+                )
+                session.add(insight)
 
             await session.commit()
             logger.info(
