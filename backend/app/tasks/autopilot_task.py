@@ -182,7 +182,10 @@ async def _process_workspace(
     """Process one workspace: generate AI drafts and schedule them."""
     # Get content rules
     result = await db.execute(
-        select(ContentRule).where(ContentRule.workspace_id == workspace.id)
+        select(ContentRule).where(
+            ContentRule.workspace_id == workspace.id,
+            ContentRule.is_active == True,
+        )
     )
     rules = result.scalars().all()
     if not rules:

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import { Shield, Plus, Save, Trash2, Zap, MessageSquare, Target } from 'lucide-react'
+import { Shield, Plus, Save, Trash2, Zap, MessageSquare, Target, Pencil, X, ToggleLeft, ToggleRight } from 'lucide-react'
 
 const CONTENT_STYLES = [
     { value: 'storytelling', label: '📖 Storytelling', desc: 'Cerita personal yang relatable' },
@@ -24,15 +24,19 @@ Tulis di komentar, kamu tim yang mana?
 Save postingan ini buat nanti!
 Setuju atau nggak? Drop pendapat lo!`
 
+const EMPTY_FORM = {
+    brand_voice: '', tone: 'casual', products_description: '', target_persona: '',
+    pain_points: '', posting_goal: 'engagement', banned_words: '', cta_format: '',
+    max_caption_length: 500, language: 'id',
+    content_style: 'storytelling', hook_template: DEFAULT_HOOKS, engagement_cta: DEFAULT_CTAS,
+    is_active: true,
+}
+
 export default function ContentRulesPage() {
     const queryClient = useQueryClient()
     const [showForm, setShowForm] = useState(false)
-    const [form, setForm] = useState({
-        brand_voice: '', tone: 'casual', products_description: '', target_persona: '',
-        pain_points: '', posting_goal: 'engagement', banned_words: '', cta_format: '',
-        max_caption_length: 500, language: 'id',
-        content_style: 'storytelling', hook_template: DEFAULT_HOOKS, engagement_cta: DEFAULT_CTAS,
-    })
+    const [editingId, setEditingId] = useState(null) // null = create, number = edit
+    const [form, setForm] = useState({ ...EMPTY_FORM })
 
     const { data: workspaces } = useQuery({ queryKey: ['workspaces'], queryFn: () => api.get('/workspaces').then((r) => Array.isArray(r.data) ? r.data : []) })
     const workspaceId = workspaces?.[0]?.id
@@ -45,7 +49,12 @@ export default function ContentRulesPage() {
 
     const createMutation = useMutation({
         mutationFn: (data) => api.post('/content-rules', data),
-        onSuccess: () => { queryClient.invalidateQueries(['content-rules']); setShowForm(false) },
+        onSuccess: () => { queryClient.invalidateQueries(['content-rules']); resetForm() },
+    })
+
+    const updateMutation = useMutation({
+        mutationFn: ({ id, data }) => api.patch(`/content-rules/${id}`, data),
+        onSuccess: () => { queryClient.invalidateQueries(['content-rules']); resetForm() },
     })
 
     const deleteMutation = useMutation({
@@ -53,16 +62,53 @@ export default function ContentRulesPage() {
         onSuccess: () => queryClient.invalidateQueries(['content-rules']),
     })
 
+    const toggleMutation = useMutation({
+        mutationFn: ({ id, is_active }) => api.patch(`/content-rules/${id}`, { is_active }),
+        onSuccess: () => queryClient.invalidateQueries(['content-rules']),
+    })
+
+    const resetForm = () => {
+        setShowForm(false)
+        setEditingId(null)
+        setForm({ ...EMPTY_FORM })
+    }
+
+    const startEdit = (rule) => {
+        setEditingId(rule.id)
+        setForm({
+            brand_voice: rule.brand_voice || '',
+            tone: rule.tone,
+            products_description: rule.products_description || '',
+            target_persona: rule.target_persona || '',
+            pain_points: rule.pain_points || '',
+            posting_goal: rule.posting_goal,
+            banned_words: (rule.banned_words || []).join(', '),
+            cta_format: rule.cta_format || '',
+            max_caption_length: rule.max_caption_length,
+            language: rule.language,
+            content_style: rule.content_style,
+            hook_template: rule.hook_template || '',
+            engagement_cta: rule.engagement_cta || '',
+            is_active: rule.is_active,
+        })
+        setShowForm(true)
+    }
+
     const handleSubmit = (e) => {
         e.preventDefault()
-        createMutation.mutate({
+        const payload = {
             ...form,
-            workspace_id: workspaceId,
             banned_words: form.banned_words.split(',').map(w => w.trim()).filter(Boolean),
-        })
+        }
+        if (editingId) {
+            updateMutation.mutate({ id: editingId, data: payload })
+        } else {
+            createMutation.mutate({ ...payload, workspace_id: workspaceId })
+        }
     }
 
     const updateField = (field, value) => setForm(prev => ({ ...prev, [field]: value }))
+    const isPending = createMutation.isPending || updateMutation.isPending
 
     return (
         <div className="space-y-6">
@@ -73,14 +119,21 @@ export default function ContentRulesPage() {
                     </h1>
                     <p className="text-surface-400 text-sm mt-1">Konfigurasi AI untuk konten viral FB Pro</p>
                 </div>
-                <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2">
+                <button onClick={() => { resetForm(); setShowForm(true) }} className="btn-primary flex items-center gap-2">
                     <Plus className="w-4 h-4" /> New Rule
                 </button>
             </div>
 
             {showForm && (
                 <div className="glass-card p-6 animate-slide-up space-y-6">
-                    <h3 className="text-lg font-semibold text-white">🚀 Create Content Rule</h3>
+                    <div className="flex items-center justify-between">
+                        <h3 className="text-lg font-semibold text-white">
+                            {editingId ? '✏️ Edit Content Rule' : '🚀 Create Content Rule'}
+                        </h3>
+                        <button onClick={resetForm} className="p-2 text-surface-400 hover:text-white transition">
+                            <X className="w-5 h-5" />
+                        </button>
+                    </div>
                     <form onSubmit={handleSubmit} className="space-y-6">
 
                         {/* Section: Brand DNA */}
@@ -91,7 +144,7 @@ export default function ContentRulesPage() {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
                                 <div className="md:col-span-2">
                                     <label className="block text-sm font-medium text-surface-300 mb-1">Brand Voice</label>
-                                    <textarea value={form.brand_voice} onChange={(e) => updateField('brand_voice', e.target.value)} className="input-field" placeholder="Contoh: Santai kayak ngobrol sama temen, pakai bahasa sehari-hari, sesekali pakai slang" rows={2} />
+                                    <textarea value={form.brand_voice} onChange={(e) => updateField('brand_voice', e.target.value)} className="input-field" placeholder="Contoh: Santai kayak ngobrol sama temen, pakai bahasa sehari-hari" rows={2} />
                                 </div>
                                 <div>
                                     <label className="block text-sm font-medium text-surface-300 mb-1">Tone</label>
@@ -186,10 +239,10 @@ export default function ContentRulesPage() {
                         </div>
 
                         <div className="flex gap-3 pt-2">
-                            <button type="submit" disabled={createMutation.isPending} className="btn-primary flex items-center gap-2">
-                                <Save className="w-4 h-4" /> {createMutation.isPending ? 'Saving...' : 'Save Rule'}
+                            <button type="submit" disabled={isPending} className="btn-primary flex items-center gap-2">
+                                <Save className="w-4 h-4" /> {isPending ? 'Saving...' : editingId ? 'Update Rule' : 'Save Rule'}
                             </button>
-                            <button type="button" onClick={() => setShowForm(false)} className="btn-secondary">Cancel</button>
+                            <button type="button" onClick={resetForm} className="btn-secondary">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -197,13 +250,16 @@ export default function ContentRulesPage() {
 
             <div className="space-y-4">
                 {rules?.map((rule) => (
-                    <div key={rule.id} className="glass-card p-6 hover:border-surface-600 transition-all group">
+                    <div key={rule.id} className={`glass-card p-6 transition-all group ${!rule.is_active ? 'opacity-50 border-surface-700' : 'hover:border-surface-600'}`}>
                         <div className="flex items-start justify-between">
                             <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-yellow-500 to-orange-600 flex items-center justify-center">
+                                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${rule.is_active ? 'bg-gradient-to-br from-yellow-500 to-orange-600' : 'bg-surface-700'}`}>
                                     <Zap className="w-5 h-5 text-white" />
                                 </div>
                                 <div className="flex flex-wrap gap-2">
+                                    <span className={`badge ${rule.is_active ? 'badge-approved' : ''}`} style={!rule.is_active ? { background: 'rgba(100,100,100,0.2)', color: '#888', border: '1px solid rgba(100,100,100,0.3)' } : {}}>
+                                        {rule.is_active ? '🟢 Active' : '⏸️ Inactive'}
+                                    </span>
                                     <span className="badge badge-approved">{rule.tone}</span>
                                     <span className="badge badge-scheduled">{rule.posting_goal}</span>
                                     <span className="badge" style={{ background: 'rgba(234, 179, 8, 0.15)', color: '#eab308', border: '1px solid rgba(234, 179, 8, 0.3)' }}>
@@ -211,9 +267,27 @@ export default function ContentRulesPage() {
                                     </span>
                                 </div>
                             </div>
-                            <button onClick={() => deleteMutation.mutate(rule.id)} className="p-2 text-surface-400 hover:text-accent-rose rounded-lg opacity-0 group-hover:opacity-100 transition">
-                                <Trash2 className="w-4 h-4" />
-                            </button>
+                            <div className="flex items-center gap-1">
+                                {/* Toggle on/off */}
+                                <button
+                                    onClick={() => toggleMutation.mutate({ id: rule.id, is_active: !rule.is_active })}
+                                    className={`p-2 rounded-lg transition ${rule.is_active ? 'text-green-400 hover:bg-green-400/10' : 'text-surface-500 hover:bg-surface-700'}`}
+                                    title={rule.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                >
+                                    {rule.is_active
+                                        ? <ToggleRight className="w-6 h-6" />
+                                        : <ToggleLeft className="w-6 h-6" />
+                                    }
+                                </button>
+                                {/* Edit */}
+                                <button onClick={() => startEdit(rule)} className="p-2 text-surface-400 hover:text-primary-400 rounded-lg opacity-0 group-hover:opacity-100 transition" title="Edit">
+                                    <Pencil className="w-4 h-4" />
+                                </button>
+                                {/* Delete */}
+                                <button onClick={() => deleteMutation.mutate(rule.id)} className="p-2 text-surface-400 hover:text-accent-rose rounded-lg opacity-0 group-hover:opacity-100 transition" title="Hapus">
+                                    <Trash2 className="w-4 h-4" />
+                                </button>
+                            </div>
                         </div>
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-4 text-sm">
                             <div><span className="text-surface-500">Voice:</span> <span className="text-surface-200">{rule.brand_voice || '—'}</span></div>

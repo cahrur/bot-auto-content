@@ -67,7 +67,10 @@ async def generate_with_ai(
     """Generate draft posts using AI based on workspace content rules."""
     # Fetch content rules
     result = await db.execute(
-        select(ContentRule).where(ContentRule.workspace_id == data.workspace_id)
+        select(ContentRule).where(
+            ContentRule.workspace_id == data.workspace_id,
+            ContentRule.is_active == True,
+        )
     )
     rules = result.scalars().all()
     if not rules:

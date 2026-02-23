@@ -21,6 +21,7 @@ class ContentRuleCreate(BaseModel):
     content_style: str = Field(default="storytelling", max_length=50)
     hook_template: Optional[str] = None
     engagement_cta: Optional[str] = None
+    is_active: bool = True
 
 
 class ContentRuleUpdate(BaseModel):
@@ -37,6 +38,7 @@ class ContentRuleUpdate(BaseModel):
     content_style: Optional[str] = None
     hook_template: Optional[str] = None
     engagement_cta: Optional[str] = None
+    is_active: Optional[bool] = None
 
 
 class ContentRuleResponse(BaseModel):
@@ -55,6 +57,7 @@ class ContentRuleResponse(BaseModel):
     content_style: str
     hook_template: Optional[str]
     engagement_cta: Optional[str]
+    is_active: bool
     created_at: datetime
     updated_at: datetime
 
