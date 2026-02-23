@@ -13,6 +13,7 @@ import {
     ChevronRight,
     Building2,
     BarChart3,
+    Zap,
 } from 'lucide-react'
 
 const NAV_ITEMS = [
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
     { to: '/rules', label: 'Content Rules', icon: Shield },
     { to: '/drafts', label: 'Draft Posts', icon: FileText },
     { to: '/schedules', label: 'Schedules', icon: Calendar },
+    { to: '/test-posting', label: 'Test Posting', icon: Zap },
     { to: '/logs', label: 'Publish Logs', icon: ScrollText },
     { to: '/audit', label: 'Audit Log', icon: ScrollText },
     { to: '/analytics', label: 'Analytics', icon: BarChart3 },

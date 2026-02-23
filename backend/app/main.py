@@ -19,6 +19,7 @@ from app.config import get_settings
 from app.routers import auth, workspaces, facebook_pages, content_rules, drafts, schedules, logs
 from app.routers import settings as settings_router
 from app.routers import analytics
+from app.routers import test_posting
 
 settings = get_settings()
 
@@ -47,8 +48,22 @@ limiter = Limiter(key_func=get_remote_address, default_limits=[f"{settings.RATE_
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Application startup and shutdown events."""
+    import asyncio
+    from app.services.scheduler import scheduler_loop
+
     logger.info("botfb_starting", env=settings.APP_ENV)
+
+    # Start background scheduler
+    scheduler_task = asyncio.create_task(scheduler_loop())
+
     yield
+
+    # Cancel scheduler on shutdown
+    scheduler_task.cancel()
+    try:
+        await scheduler_task
+    except asyncio.CancelledError:
+        pass
     logger.info("botfb_shutting_down")
 
 
@@ -133,6 +148,7 @@ app.include_router(schedules.router, prefix=f"{API_V1}/schedules", tags=["Schedu
 app.include_router(logs.router, prefix=f"{API_V1}/logs", tags=["Logs"])
 app.include_router(settings_router.router, prefix=f"{API_V1}/settings", tags=["Settings"])
 app.include_router(analytics.router, prefix=f"{API_V1}/analytics", tags=["Analytics"])
+app.include_router(test_posting.router, prefix=f"{API_V1}/facebook", tags=["Test Posting"])
 
 # ---- Health Check ----
 @app.get("/health", tags=["System"])
