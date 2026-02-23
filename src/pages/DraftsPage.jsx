@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import { Sparkles, Plus, ThumbsUp, ThumbsDown, Trash2, FileText } from 'lucide-react'
+import { Sparkles, Plus, ThumbsUp, ThumbsDown, Trash2, FileText, Calendar, CheckCircle } from 'lucide-react'
 
 export default function DraftsPage() {
     const queryClient = useQueryClient()
@@ -51,7 +51,19 @@ export default function DraftsPage() {
         } finally { setGenerating(false) }
     }
 
+    const canApprove = (status) => ['draft', 'pending_approval'].includes(status)
+    const canReject = (status) => ['draft', 'pending_approval', 'approved'].includes(status)
+
     const STATUSES = ['', 'draft', 'pending_approval', 'approved', 'scheduled', 'published', 'failed']
+    const statusBadge = {
+        draft: 'bg-surface-700 text-surface-300',
+        pending_approval: 'bg-amber-500/15 text-amber-400',
+        approved: 'bg-emerald-500/15 text-emerald-400',
+        scheduled: 'bg-primary-500/15 text-primary-400',
+        published: 'bg-green-500/15 text-green-400',
+        failed: 'bg-rose-500/15 text-rose-400',
+        rejected: 'bg-rose-500/10 text-rose-300',
+    }
 
     return (
         <div className="space-y-6">
@@ -99,19 +111,38 @@ export default function DraftsPage() {
                         <div className="flex items-start justify-between mb-3">
                             <div className="flex items-center gap-3">
                                 <FileText className="w-5 h-5 text-surface-500" />
-                                <span className={`badge badge-${draft.status}`}>{draft.status.replace('_', ' ')}</span>
+                                <span className={`text-xs font-medium px-2.5 py-1 rounded-md ${statusBadge[draft.status] || 'bg-surface-700 text-surface-400'}`}>
+                                    {draft.status.replace('_', ' ')}
+                                </span>
                                 {draft.ai_metadata_json?.model && (
                                     <span className="text-xs text-surface-500">AI: {draft.ai_metadata_json.model}</span>
                                 )}
                             </div>
                             <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition">
-                                {draft.status === 'pending_approval' && (
-                                    <>
-                                        <button onClick={() => approveMutation.mutate({ id: draft.id, action: 'approve' })} className="p-2 text-emerald-400 hover:bg-emerald-500/10 rounded-lg"><ThumbsUp className="w-4 h-4" /></button>
-                                        <button onClick={() => approveMutation.mutate({ id: draft.id, action: 'reject' })} className="p-2 text-rose-400 hover:bg-rose-500/10 rounded-lg"><ThumbsDown className="w-4 h-4" /></button>
-                                    </>
+                                {/* Approve button — visible for draft & pending_approval */}
+                                {canApprove(draft.status) && (
+                                    <button
+                                        onClick={() => approveMutation.mutate({ id: draft.id, action: 'approve' })}
+                                        className="p-2 text-emerald-400 hover:bg-emerald-500/10 rounded-lg"
+                                        title="Approve"
+                                    >
+                                        <CheckCircle className="w-4 h-4" />
+                                    </button>
                                 )}
-                                <button onClick={() => deleteMutation.mutate(draft.id)} className="p-2 text-surface-400 hover:text-accent-rose rounded-lg"><Trash2 className="w-4 h-4" /></button>
+                                {/* Reject button */}
+                                {canReject(draft.status) && (
+                                    <button
+                                        onClick={() => approveMutation.mutate({ id: draft.id, action: 'reject' })}
+                                        className="p-2 text-rose-400 hover:bg-rose-500/10 rounded-lg"
+                                        title="Reject"
+                                    >
+                                        <ThumbsDown className="w-4 h-4" />
+                                    </button>
+                                )}
+                                {/* Delete */}
+                                <button onClick={() => deleteMutation.mutate(draft.id)} className="p-2 text-surface-400 hover:text-accent-rose rounded-lg" title="Delete">
+                                    <Trash2 className="w-4 h-4" />
+                                </button>
                             </div>
                         </div>
                         <p className="text-sm text-surface-200 whitespace-pre-wrap leading-relaxed">{draft.message}</p>

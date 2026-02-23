@@ -194,8 +194,8 @@ async def approve_or_reject(
     if not draft:
         raise HTTPException(status_code=404, detail="Draft not found")
 
-    if draft.status != DraftStatus.PENDING_APPROVAL:
-        raise HTTPException(status_code=400, detail="Draft is not pending approval")
+    if draft.status not in (DraftStatus.DRAFT, DraftStatus.PENDING_APPROVAL):
+        raise HTTPException(status_code=400, detail="Draft is not in a reviewable state")
 
     if data.action == "approve":
         draft.status = DraftStatus.APPROVED
