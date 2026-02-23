@@ -11,16 +11,11 @@ const API_BASE = '/api/v1'
 const api = axios.create({
     baseURL: API_BASE,
     headers: { 'Content-Type': 'application/json' },
-    timeout: 30000,
+    timeout: 120000,
 })
 
-// ---- Request Interceptor: attach JWT + ensure trailing slash ----
+// ---- Request Interceptor: attach JWT ----
 api.interceptors.request.use((config) => {
-    // Ensure URL ends with trailing slash to prevent FastAPI 307 redirect
-    if (config.url && !config.url.endsWith('/') && !config.url.includes('?')) {
-        config.url = config.url + '/'
-    }
-
     const token = localStorage.getItem('access_token')
     if (token) {
         config.headers.Authorization = `Bearer ${token}`

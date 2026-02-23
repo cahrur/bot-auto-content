@@ -40,8 +40,6 @@ DEFAULT_SETTINGS = [
     {"key": "AI_BASE_URL", "label": "AI API Base URL", "group": "ai", "is_secret": 0, "value": "https://api.openai.com/v1"},
     {"key": "AI_API_KEY", "label": "AI API Key", "group": "ai", "is_secret": 1, "value": ""},
     {"key": "AI_MODEL", "label": "AI Model", "group": "ai", "is_secret": 0, "value": "gpt-4o-mini"},
-    {"key": "AI_MAX_TOKENS", "label": "Max Tokens", "group": "ai", "is_secret": 0, "value": "2000"},
-    {"key": "AI_TEMPERATURE", "label": "Temperature", "group": "ai", "is_secret": 0, "value": "0.7"},
     {"key": "MAX_POSTS_PER_PAGE_PER_DAY", "label": "Max Posts/Page/Day", "group": "posting", "is_secret": 0, "value": "3"},
     {"key": "MIN_POST_INTERVAL_MINUTES", "label": "Min Post Interval (min)", "group": "posting", "is_secret": 0, "value": "240"},
 ]
@@ -65,8 +63,13 @@ async def get_settings(
         result = await db.execute(select(AppSetting))
         existing = result.scalars().all()
 
+    # Keys to hide from UI (hardcoded in ai_service.py)
+    HIDDEN_KEYS = {"AI_MAX_TOKENS", "AI_TEMPERATURE"}
+
     settings = []
     for s in existing:
+        if s.key in HIDDEN_KEYS:
+            continue
         val = s.value
         if s.is_secret and val:
             val = val[:4] + "****" + val[-4:] if len(val) > 8 else "****"
