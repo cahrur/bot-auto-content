@@ -2,6 +2,7 @@
 Facebook Service — Meta Graph API client.
 
 OAuth flow, token exchange, publish to Page (text, link, photo).
+Now accepts config from DB instead of env vars.
 """
 
 from typing import Any, Dict, List, Optional
@@ -9,21 +10,25 @@ from typing import Any, Dict, List, Optional
 import httpx
 import structlog
 
-from app.config import get_settings
 from app.security import redact_token
 
-settings = get_settings()
 logger = structlog.get_logger()
 
 
 class FacebookService:
     """Meta Graph API client for Facebook Page management."""
 
-    def __init__(self):
-        self.graph_url = settings.fb_graph_base_url
-        self.app_id = settings.FB_APP_ID
-        self.app_secret = settings.FB_APP_SECRET
-        self.redirect_uri = settings.FB_REDIRECT_URI
+    def __init__(
+        self,
+        app_id: str = "",
+        app_secret: str = "",
+        redirect_uri: str = "",
+        graph_version: str = "v21.0",
+    ):
+        self.graph_url = f"https://graph.facebook.com/{graph_version}"
+        self.app_id = app_id
+        self.app_secret = app_secret
+        self.redirect_uri = redirect_uri
 
     async def exchange_code_for_token(self, code: str) -> str:
         """Exchange OAuth authorization code for a user access token."""

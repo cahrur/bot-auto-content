@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
 from app.database import get_db
 from app.dependencies import get_current_user, require_role
+from app.helpers.settings_reader import get_fb_settings
 from app.models.facebook_page import FacebookPage
 from app.models.oauth_token import OAuthToken
 from app.models.user import User, UserRole
@@ -19,7 +19,6 @@ from app.security import encrypt_token
 from app.services.facebook_service import FacebookService
 
 router = APIRouter()
-settings = get_settings()
 logger = structlog.get_logger()
 
 
@@ -27,16 +26,22 @@ logger = structlog.get_logger()
 async def start_oauth(
     workspace_id: int = Query(...),
     current_user: User = Depends(require_role([UserRole.OWNER, UserRole.ADMIN])),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Generate Facebook OAuth redirect URL."""
+    """Generate Facebook OAuth redirect URL (reads config from DB)."""
+    fb_cfg = await get_fb_settings(db)
+
+    if not fb_cfg["app_id"]:
+        raise HTTPException(status_code=400, detail="Facebook App ID belum dikonfigurasi. Isi di Settings.")
+
     params = urlencode({
-        "client_id": settings.FB_APP_ID,
-        "redirect_uri": settings.FB_REDIRECT_URI,
+        "client_id": fb_cfg["app_id"],
+        "redirect_uri": fb_cfg["redirect_uri"],
         "scope": "pages_manage_posts,pages_read_engagement,pages_show_list",
         "state": str(workspace_id),
         "response_type": "code",
     })
-    redirect_url = f"https://www.facebook.com/{settings.FB_GRAPH_API_VERSION}/dialog/oauth?{params}"
+    redirect_url = f"https://www.facebook.com/{fb_cfg['graph_version']}/dialog/oauth?{params}"
     return FacebookOAuthStart(redirect_url=redirect_url)
 
 
@@ -51,7 +56,13 @@ async def oauth_callback(
     if not workspace_id:
         raise HTTPException(status_code=400, detail="Missing workspace_id in state")
 
-    fb = FacebookService()
+    fb_cfg = await get_fb_settings(db)
+    fb = FacebookService(
+        app_id=fb_cfg["app_id"],
+        app_secret=fb_cfg["app_secret"],
+        redirect_uri=fb_cfg["redirect_uri"],
+        graph_version=fb_cfg["graph_version"],
+    )
 
     # Exchange code for user access token
     user_token = await fb.exchange_code_for_token(code)
