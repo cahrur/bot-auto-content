@@ -66,9 +66,11 @@ async def oauth_callback(
 
     # Exchange code for user access token
     user_token = await fb.exchange_code_for_token(code)
+    logger.info("fb_oauth_token_obtained", token_length=len(user_token))
 
     # Get user's pages
     pages = await fb.get_user_pages(user_token)
+    logger.info("fb_pages_response", pages_count=len(pages), pages_raw=pages)
     created_pages = []
 
     for page_data in pages:
