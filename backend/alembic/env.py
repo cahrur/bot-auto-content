@@ -1,6 +1,11 @@
 """Alembic env.py — Migration environment configuration."""
 
+import sys
+from pathlib import Path
 from logging.config import fileConfig
+
+# Ensure the app package is importable regardless of CWD
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -21,6 +26,8 @@ from app.models import (  # noqa: F401
     PublishLog,
     AuditLog,
 )
+from app.models.post_insight import PostInsight  # noqa: F401
+from app.models.app_setting import AppSetting  # noqa: F401
 
 # Alembic Config object
 config = context.config
