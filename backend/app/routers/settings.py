@@ -58,13 +58,18 @@ async def get_settings(
     _user=Depends(require_role(UserRole.OWNER)),
 ):
     """Get all settings. Owner only."""
-    # Auto-seed defaults if empty
+    # Auto-seed any missing defaults
     result = await db.execute(select(AppSetting))
     existing = result.scalars().all()
+    existing_keys = {s.key for s in existing}
 
-    if not existing:
-        for s in DEFAULT_SETTINGS:
+    new_keys_added = False
+    for s in DEFAULT_SETTINGS:
+        if s["key"] not in existing_keys:
             db.add(AppSetting(**s))
+            new_keys_added = True
+
+    if new_keys_added:
         await db.commit()
         result = await db.execute(select(AppSetting))
         existing = result.scalars().all()
