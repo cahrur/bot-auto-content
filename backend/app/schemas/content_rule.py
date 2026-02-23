@@ -18,6 +18,9 @@ class ContentRuleCreate(BaseModel):
     cta_format: Optional[str] = None
     max_caption_length: int = Field(default=2000, ge=100, le=5000)
     language: str = Field(default="id", max_length=10)
+    content_style: str = Field(default="storytelling", max_length=50)
+    hook_template: Optional[str] = None
+    engagement_cta: Optional[str] = None
 
 
 class ContentRuleUpdate(BaseModel):
@@ -31,6 +34,9 @@ class ContentRuleUpdate(BaseModel):
     cta_format: Optional[str] = None
     max_caption_length: Optional[int] = Field(None, ge=100, le=5000)
     language: Optional[str] = None
+    content_style: Optional[str] = None
+    hook_template: Optional[str] = None
+    engagement_cta: Optional[str] = None
 
 
 class ContentRuleResponse(BaseModel):
@@ -46,6 +52,9 @@ class ContentRuleResponse(BaseModel):
     cta_format: Optional[str]
     max_caption_length: int
     language: str
+    content_style: str
+    hook_template: Optional[str]
+    engagement_cta: Optional[str]
     created_at: datetime
     updated_at: datetime
 

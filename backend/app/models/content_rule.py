@@ -25,6 +25,11 @@ class ContentRule(Base):
     cta_format: Mapped[str] = mapped_column(String(255), nullable=True)
     max_caption_length: Mapped[int] = mapped_column(Integer, default=2000, nullable=False)
     language: Mapped[str] = mapped_column(String(10), default="id", nullable=False)
+    content_style: Mapped[str] = mapped_column(
+        String(50), default="storytelling", nullable=False
+    )  # storytelling, tips_listicle, question, controversial, motivation, behind_the_scene
+    hook_template: Mapped[str] = mapped_column(Text, nullable=True)  # 1 hook per line
+    engagement_cta: Mapped[str] = mapped_column(Text, nullable=True)  # 1 CTA per line
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

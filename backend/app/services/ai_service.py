@@ -1,6 +1,7 @@
 """
-AI Content Service — OpenAI-compatible content generation with guardrails.
+AI Content Service — Viral/Engagement-focused content generation for FB Pro.
 
+Optimized prompts for maximum likes, shares, and comments.
 Supports any OpenAI-compatible API via configurable base URL.
 """
 
@@ -26,11 +27,21 @@ BLACKLIST_PATTERNS = [
     r"(?i)\b(klaim\s+medis|menyembuhkan|obat\s+ajaib)\b",
 ]
 
-PROMPT_VERSION = "v1.0"
+PROMPT_VERSION = "v2.0-engagement"
+
+# ---- Content Style Descriptions ----
+CONTENT_STYLE_MAP = {
+    "storytelling": "Cerita personal/relatable yang membangun koneksi emosional. Format: hook → cerita → pelajaran → CTA.",
+    "tips_listicle": "Tips praktis dalam format list (3-7 poin). Format: hook → tips numbered → CTA.",
+    "question": "Pertanyaan provokatif/relatable yang memancing komentar. Format: pertanyaan pembuka → konteks → ajakan diskusi.",
+    "controversial": "Opini berani (tapi positif) yang memicu diskusi. Format: pernyataan kontroversial → argumen → tanya pendapat.",
+    "motivation": "Konten motivasi/inspirasi yang bikin orang share. Format: quote/cerita inspiratif → pelajaran → CTA share.",
+    "behind_the_scene": "Behind the scene/proses kerja yang membangun trust. Format: situasi real → proses → hasil → ajakan.",
+}
 
 
 class AIService:
-    """OpenAI-compatible content generation with guardrails."""
+    """Viral content generation specialist for Facebook Pro."""
 
     def __init__(self):
         self.base_url = settings.AI_BASE_URL
@@ -46,7 +57,7 @@ class AIService:
         num_variants: int = 2,
     ) -> Dict[str, Any]:
         """
-        Generate content variants based on content rules.
+        Generate viral content variants based on content rules.
 
         Returns dict with: variants, model, prompt_version, temperature.
         """
@@ -77,55 +88,108 @@ class AIService:
         }
 
     def _build_system_prompt(self, rule) -> str:
-        """Build the system prompt from content rules."""
-        banned = ", ".join(rule.banned_words) if rule.banned_words else "none"
+        """Build engagement-optimized system prompt from content rules."""
+        banned = ", ".join(rule.banned_words) if rule.banned_words else "tidak ada"
 
-        return f"""Kamu adalah content creator profesional untuk brand berikut:
-- Brand Voice: {rule.brand_voice or 'Professional and engaging'}
+        # Content style
+        style = getattr(rule, "content_style", "storytelling") or "storytelling"
+        style_desc = CONTENT_STYLE_MAP.get(style, CONTENT_STYLE_MAP["storytelling"])
+
+        # Hook templates
+        hooks = getattr(rule, "hook_template", None) or ""
+        hook_section = ""
+        if hooks.strip():
+            hook_lines = [h.strip() for h in hooks.strip().split("\n") if h.strip()]
+            hook_examples = "\n".join(f"  - \"{h}\"" for h in hook_lines[:5])
+            hook_section = f"""
+CONTOH HOOK PEMBUKA (gunakan sebagai inspirasi, variasikan):
+{hook_examples}"""
+
+        # Engagement CTA
+        ctas = getattr(rule, "engagement_cta", None) or ""
+        cta_section = ""
+        if ctas.strip():
+            cta_lines = [c.strip() for c in ctas.strip().split("\n") if c.strip()]
+            cta_examples = "\n".join(f"  - \"{c}\"" for c in cta_lines[:5])
+            cta_section = f"""
+CONTOH CTA ENGAGEMENT (variasikan):
+{cta_examples}"""
+
+        return f"""Kamu adalah VIRAL CONTENT SPECIALIST untuk Facebook Pro.
+Tujuan utama: membuat konten yang mendapat BANYAK LIKE, SHARE, dan COMMENT.
+
+═══ BRAND DNA ═══
+- Brand Voice: {rule.brand_voice or 'Authentic dan relatable'}
 - Tone: {rule.tone}
-- Produk/Jasa: {rule.products_description or 'General business'}
-- Target Persona: {rule.target_persona or 'General audience'}
-- Pain Points: {rule.pain_points or 'Not specified'}
+- Produk/Jasa: {rule.products_description or 'General'}
+- Target Audiens: {rule.target_persona or 'General audience'}
+- Pain Points: {rule.pain_points or 'Tidak spesifik'}
 - Bahasa: {rule.language}
-- Kata yang DILARANG: {banned}
-- Format CTA: {rule.cta_format or 'Flexible'}
-- Max panjang caption: {rule.max_caption_length} karakter
 
-ATURAN KETAT:
-1. JANGAN gunakan kata-kata yang dilarang
-2. JANGAN buat klaim medis, keuangan yang berlebihan
-3. JANGAN gunakan konten SARA, pornografi, atau scam
-4. Setiap output HARUS dalam format JSON yang valid
-5. JANGAN gunakan clickbait berlebihan"""
+═══ GAYA KONTEN ═══
+Style: {style}
+{style_desc}
+{hook_section}
+{cta_section}
+
+═══ RUMUS KONTEN VIRAL FACEBOOK ═══
+1. 🎣 HOOK (2 kalimat pertama) — HARUS bikin orang berhenti scroll
+   - Gunakan angka, pertanyaan, atau pernyataan mengejutkan
+   - Contoh: "3 kesalahan yang bikin bisnis kamu stuck", "Gue hampir nyerah..."
+2. 📖 STORY/VALUE — Berikan value nyata atau cerita relatable
+   - Tulis seperti ngobrol sama temen, bukan ceramah
+   - Gunakan "gue/lo" atau "aku/kamu" tergantung tone
+3. 🔥 TRIGGER — Buat orang INGIN berkomentar atau share
+   - Tanya pendapat, minta vote, atau buat pernyataan yang bikin setuju/tidak setuju
+4. 📣 CTA — Akhiri dengan ajakan SPESIFIK
+   - Format CTA: {rule.cta_format or 'Flexible — tag teman, share, comment'}
+
+═══ ATURAN WAJIB ═══
+- Tulis seperti curhat/sharing, BUKAN iklan
+- Panjang optimal: 150-500 karakter (sweet spot algoritma FB)
+- Emoji: 2-4 per post (jangan berlebihan)
+- Hashtag: MAKSIMAL 3 (FB bukan Instagram)
+- PARAGRAF PENDEK — max 2 kalimat per paragraf, beri jarak antar paragraf
+- Kata DILARANG: {banned}
+- JANGAN buat klaim palsu, SARA, atau konten negatif
+- Max panjang: {rule.max_caption_length} karakter"""
 
     def _build_user_prompt(self, rule, topic: Optional[str], num_variants: int) -> str:
         """Build the user prompt for content generation."""
         goal_map = {
-            "awareness": "meningkatkan brand awareness",
-            "lead": "menghasilkan lead/prospek",
-            "sales": "mendorong penjualan",
-            "engagement": "meningkatkan engagement (like, comment, share)",
+            "awareness": "meningkatkan brand awareness — konten yang bikin orang kenal brand",
+            "lead": "menghasilkan lead/prospek — konten yang bikin orang tertarik & DM/WA",
+            "sales": "mendorong penjualan — konten yang bikin orang beli",
+            "engagement": "MAXIMUM ENGAGEMENT — konten yang bikin orang like, comment, share",
         }
-        goal_desc = goal_map.get(rule.posting_goal, "meningkatkan engagement")
+        goal_desc = goal_map.get(rule.posting_goal, goal_map["engagement"])
 
         topic_instruction = f'\nTopik spesifik: "{topic}"' if topic else ""
+        style = getattr(rule, "content_style", "storytelling") or "storytelling"
 
-        return f"""Buatkan {num_variants} variasi konten Facebook Page dengan tujuan: {goal_desc}.{topic_instruction}
+        return f"""Buatkan {num_variants} variasi konten viral Facebook dengan tujuan: {goal_desc}.
+Gaya konten: {style}{topic_instruction}
+
+PENTING:
+- Setiap variasi harus SANGAT BERBEDA satu sama lain (beda angle, beda hook)
+- Setiap post HARUS punya hook yang kuat di 2 kalimat pertama
+- Tulis caption yang natural, seperti postingan orang biasa (bukan brand)
+- Gunakan line break untuk readability
 
 Format output JSON (WAJIB):
 {{
   "variants": [
     {{
-      "message": "caption lengkap termasuk CTA",
-      "cta": "call to action",
-      "hashtags": ["hashtag1", "hashtag2"],
-      "link": null,
-      "notes": "catatan internal (tidak dipublish)"
+      "message": "caption lengkap dengan hook, story, trigger, dan CTA. Gunakan line break (\\n) antar paragraf.",
+      "hook_type": "tipe hook yang dipakai (question/number/statement/story)",
+      "engagement_trigger": "elemen yang memancing engagement",
+      "cta": "call to action spesifik",
+      "hashtags": ["max3hashtag"],
+      "estimated_engagement": "low/medium/high/viral",
+      "notes": "catatan strategi (tidak dipublish)"
     }}
   ]
-}}
-
-Pastikan setiap variasi UNIK dan tidak mirip satu sama lain."""
+}}"""
 
     async def _call_api(self, system_prompt: str, user_prompt: str) -> str:
         """Call the OpenAI-compatible API."""
