@@ -20,6 +20,7 @@ from app.schemas.draft_post import (
     DraftPostResponse,
     DraftPostUpdate,
 )
+from app.helpers.settings_reader import get_ai_settings
 from app.security import generate_dedup_hash
 from app.services.ai_service import AIService
 
@@ -69,7 +70,15 @@ async def generate_with_ai(
             detail="No content rules found for this workspace. Create rules first.",
         )
 
-    ai_service = AIService()
+    ai_cfg = await get_ai_settings(db)
+    if not ai_cfg["api_key"]:
+        raise HTTPException(status_code=400, detail="AI API Key belum dikonfigurasi. Isi di Settings → AI / LLM.")
+
+    ai_service = AIService(
+        base_url=ai_cfg["base_url"],
+        api_key=ai_cfg["api_key"],
+        model=ai_cfg["model"],
+    )
     generated = await ai_service.generate_content(
         rules=rules,
         topic=data.topic,

@@ -12,9 +12,6 @@ from typing import Any, Dict, List, Optional
 import httpx
 import structlog
 
-from app.config import get_settings
-
-settings = get_settings()
 logger = structlog.get_logger()
 
 # ---- Regex Blacklist (SARA, spam, scam, etc.) ----
@@ -43,12 +40,17 @@ CONTENT_STYLE_MAP = {
 class AIService:
     """Viral content generation specialist for Facebook Pro."""
 
-    def __init__(self):
-        self.base_url = settings.AI_BASE_URL
-        self.api_key = settings.AI_API_KEY
-        self.model = settings.AI_MODEL
-        self.max_tokens = settings.AI_MAX_TOKENS
-        self.temperature = settings.AI_TEMPERATURE
+    def __init__(
+        self,
+        base_url: str = "https://api.openai.com/v1",
+        api_key: str = "",
+        model: str = "gpt-4o-mini",
+    ):
+        self.base_url = base_url
+        self.api_key = api_key
+        self.model = model
+        self.max_tokens = 2000
+        self.temperature = 0.8  # Slightly creative for viral content
 
     async def generate_content(
         self,
