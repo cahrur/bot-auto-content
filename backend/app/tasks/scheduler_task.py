@@ -261,14 +261,23 @@ async def _process_overdue_schedule(session, schedule):
     idem_key = generate_idempotency_key(
         page.page_id, draft.id, schedule.publish_at.isoformat()
     )
-    existing = await session.execute(
+    existing_result = await session.execute(
         select(PublishJob).where(PublishJob.idempotency_key == idem_key)
     )
-    if existing.scalar_one_or_none():
-        logger.debug("scheduler_loop_job_exists", idempotency_key=idem_key[:16])
+    existing_job = existing_result.scalar_one_or_none()
+
+    if existing_job:
+        if existing_job.status == JobStatus.COMPLETED:
+            # Already published — just fix schedule status
+            schedule.status = ScheduleStatus.PUBLISHED
+            logger.info("scheduler_loop_already_completed", schedule_id=schedule.id)
+            return
+        # Job exists but PENDING/FAILED — publish directly
+        logger.info("scheduler_loop_existing_job_retry", job_id=existing_job.id, status=existing_job.status.value)
+        await _publish_directly(session, existing_job, draft, page, schedule)
         return
 
-    # Create publish job
+    # Create new publish job
     job = PublishJob(
         schedule_id=schedule.id,
         idempotency_key=idem_key,
