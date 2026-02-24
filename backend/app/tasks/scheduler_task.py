@@ -279,16 +279,9 @@ async def _process_overdue_schedule(session, schedule):
     await session.flush()
     await session.refresh(job)
 
-    # Try Celery dispatch first
-    try:
-        from app.tasks.publish_task import publish_to_facebook
-        task = publish_to_facebook.delay(job.id)
-        job.celery_task_id = task.id
-        logger.info("scheduler_loop_celery_dispatched", job_id=job.id)
-    except Exception as e:
-        # Celery unavailable — publish directly
-        logger.warning("scheduler_loop_celery_failed", error=str(e))
-        await _publish_directly(session, job, draft, page, schedule)
+    # Always publish directly — Celery worker may be down
+    logger.info("scheduler_loop_direct_publish", job_id=job.id, draft_id=draft.id)
+    await _publish_directly(session, job, draft, page, schedule)
 
 
 async def _publish_directly(session, job, draft, page, schedule):
@@ -301,7 +294,7 @@ async def _publish_directly(session, job, draft, page, schedule):
 
     # Get page token
     token_result = await session.execute(
-        select(OAuthToken).where(OAuthToken.page_id == page.id)
+        select(OAuthToken).where(OAuthToken.facebook_page_id == page.id)
     )
     token_record = token_result.scalar_one_or_none()
     if not token_record:
@@ -310,7 +303,7 @@ async def _publish_directly(session, job, draft, page, schedule):
         logger.error("direct_publish_no_token", page_id=page.id)
         return
 
-    page_token = decrypt_token(token_record.page_access_token_enc)
+    page_token = decrypt_token(token_record.encrypted_access_token)
 
     # Build message
     message = draft.message or ""
