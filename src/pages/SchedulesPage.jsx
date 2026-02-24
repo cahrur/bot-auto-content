@@ -41,7 +41,10 @@ export default function SchedulesPage() {
 
     const handleSubmit = (e) => {
         e.preventDefault()
-        createMutation.mutate({ draft_id: Number(draftId), publish_at: new Date(publishAt).toISOString(), timezone })
+        // publishAt is entered as WIB — convert to UTC by subtracting 7 hours
+        const wibDate = new Date(publishAt)
+        const utcDate = new Date(wibDate.getTime() - 7 * 60 * 60 * 1000)
+        createMutation.mutate({ draft_id: Number(draftId), publish_at: utcDate.toISOString(), timezone })
     }
 
     const triggerScheduler = async () => {
@@ -75,19 +78,25 @@ export default function SchedulesPage() {
         }
     }
 
+    // Convert UTC date to WIB string for datetime-local input (YYYY-MM-DDTHH:MM)
+    const utcToWibInput = (utcStr) => {
+        const dt = new Date(utcStr)
+        const wib = new Date(dt.getTime() + 7 * 60 * 60 * 1000)
+        return wib.toISOString().slice(0, 16)
+    }
+
     const startEdit = (schedule) => {
         setEditingId(schedule.id)
-        // Convert to local datetime-local format
-        const dt = new Date(schedule.publish_at)
-        const offset = 7 * 60 // WIB offset in minutes
-        const wib = new Date(dt.getTime() + offset * 60 * 1000)
-        setEditDate(wib.toISOString().slice(0, 16))
+        setEditDate(utcToWibInput(schedule.publish_at))
     }
 
     const saveEdit = async (scheduleId) => {
         try {
+            // editDate is WIB — convert to UTC by subtracting 7 hours
+            const wibDate = new Date(editDate)
+            const utcDate = new Date(wibDate.getTime() - 7 * 60 * 60 * 1000)
             await api.patch(`/schedules/${scheduleId}`, {
-                publish_at: new Date(editDate).toISOString(),
+                publish_at: utcDate.toISOString(),
             })
             queryClient.invalidateQueries(['schedules'])
             setEditingId(null)
@@ -201,7 +210,7 @@ export default function SchedulesPage() {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-sm font-medium text-surface-300 mb-1">Publish At</label>
+                            <label className="block text-sm font-medium text-surface-300 mb-1">Publish At <span className="text-primary-400 text-xs">(WIB)</span></label>
                             <input type="datetime-local" value={publishAt} onChange={e => setPublishAt(e.target.value)} className="input-field" required />
                         </div>
                         <div className="flex gap-3">
@@ -228,9 +237,8 @@ export default function SchedulesPage() {
                                         </div>
                                         <div className="flex items-center gap-2 mt-1 text-xs text-surface-500">
                                             <Clock className="w-3 h-3" />
-                                            {new Date(s.publish_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}
-                                            <span className="text-surface-600">•</span>
-                                            {s.timezone}
+                                            {new Date(new Date(s.publish_at).getTime() + 7 * 60 * 60 * 1000).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}
+                                            <span className="text-primary-400 text-xs font-medium">WIB</span>
                                         </div>
                                     </div>
                                 </div>
@@ -286,6 +294,7 @@ export default function SchedulesPage() {
                                         value={editDate}
                                         onChange={e => setEditDate(e.target.value)}
                                         className="input-field text-sm !py-1.5 !px-3 max-w-xs"
+                                        title="Waktu WIB (Jakarta)"
                                     />
                                     <button
                                         onClick={() => saveEdit(s.id)}
