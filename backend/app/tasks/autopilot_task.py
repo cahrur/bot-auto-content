@@ -290,3 +290,34 @@ def run_autopilot(self):
         raise
     finally:
         loop.close()
+
+
+# ---------------------------------------------------------------------------
+# In-Process Loop (backup — runs inside FastAPI process)
+# ---------------------------------------------------------------------------
+
+AUTOPILOT_CHECK_SECONDS = 60 * 60  # check every 1 hour
+
+async def autopilot_loop():
+    """
+    Background loop that runs autopilot periodically.
+
+    Runs inside FastAPI process as backup for Celery Beat.
+    Reads AUTOPILOT_INTERVAL_HOURS from DB to determine actual run interval.
+    """
+    import asyncio as _asyncio
+
+    logger.info("autopilot_loop_started")
+
+    while True:
+        try:
+            await _asyncio.sleep(AUTOPILOT_CHECK_SECONDS)
+            logger.info("autopilot_loop_tick")
+            result = await _run_autopilot()
+            logger.info("autopilot_loop_result", result=result)
+        except _asyncio.CancelledError:
+            logger.info("autopilot_loop_cancelled")
+            break
+        except Exception as e:
+            logger.error("autopilot_loop_error", error=str(e))
+            await _asyncio.sleep(60)  # wait 1 min on error before retry

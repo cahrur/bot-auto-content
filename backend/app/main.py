@@ -50,21 +50,28 @@ async def lifespan(app: FastAPI):
     """Application startup and shutdown events."""
     import asyncio
     from app.services.scheduler import insights_loop
+    from app.tasks.autopilot_task import autopilot_loop
+    from app.tasks.scheduler_task import scheduler_loop
 
     logger.info("botfb_starting", env=settings.APP_ENV)
 
-    # Start background insights fetcher (every 6 hours)
-    # NOTE: Publishing is handled by Celery Beat + Worker (scheduler_task + publish_task)
-    insights_task = asyncio.create_task(insights_loop())
+    # Start background tasks
+    # scheduler_loop: picks up overdue schedules, publishes (backup for Celery)
+    # insights_loop: fetches FB post metrics every 6 hours
+    # autopilot_loop: auto-generates AI content every 1 hour (if enabled)
+    scheduler_bg = asyncio.create_task(scheduler_loop())
+    insights_bg = asyncio.create_task(insights_loop())
+    autopilot_bg = asyncio.create_task(autopilot_loop())
 
     yield
 
     # Cancel background tasks on shutdown
-    insights_task.cancel()
-    try:
-        await insights_task
-    except asyncio.CancelledError:
-        pass
+    for task in [scheduler_bg, insights_bg, autopilot_bg]:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
     logger.info("botfb_shutting_down")
 
 
