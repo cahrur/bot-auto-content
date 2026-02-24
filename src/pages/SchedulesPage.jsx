@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import { Calendar, Clock, Plus, XCircle, Bug, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { Calendar, Clock, Plus, XCircle, Bug, RefreshCw, Send, Pencil, Check, X } from 'lucide-react'
 
 export default function SchedulesPage() {
     const queryClient = useQueryClient()
@@ -11,6 +11,9 @@ export default function SchedulesPage() {
     const [timezone, setTimezone] = useState('Asia/Jakarta')
     const [debugResult, setDebugResult] = useState(null)
     const [debugLoading, setDebugLoading] = useState(false)
+    const [editingId, setEditingId] = useState(null)
+    const [editDate, setEditDate] = useState('')
+    const [publishingId, setPublishingId] = useState(null)
 
     const { data: schedules, isLoading } = useQuery({
         queryKey: ['schedules'],
@@ -55,6 +58,44 @@ export default function SchedulesPage() {
         }
     }
 
+    const publishOne = async (scheduleId) => {
+        setPublishingId(scheduleId)
+        try {
+            const res = await api.post(`/debug/publish-one/${scheduleId}`)
+            if (res.data.success) {
+                queryClient.invalidateQueries(['schedules'])
+                queryClient.invalidateQueries(['drafts'])
+            } else {
+                alert(`Publish failed:\n${res.data.steps?.join('\n') || res.data.error || 'Unknown error'}`)
+            }
+        } catch (err) {
+            alert(`Error: ${err.response?.data?.detail || err.message}`)
+        } finally {
+            setPublishingId(null)
+        }
+    }
+
+    const startEdit = (schedule) => {
+        setEditingId(schedule.id)
+        // Convert to local datetime-local format
+        const dt = new Date(schedule.publish_at)
+        const offset = 7 * 60 // WIB offset in minutes
+        const wib = new Date(dt.getTime() + offset * 60 * 1000)
+        setEditDate(wib.toISOString().slice(0, 16))
+    }
+
+    const saveEdit = async (scheduleId) => {
+        try {
+            await api.patch(`/schedules/${scheduleId}`, {
+                publish_at: new Date(editDate).toISOString(),
+            })
+            queryClient.invalidateQueries(['schedules'])
+            setEditingId(null)
+        } catch (err) {
+            alert(`Error: ${err.response?.data?.detail || err.message}`)
+        }
+    }
+
     const statusColor = {
         scheduled: 'text-primary-400 bg-primary-500/10',
         queued: 'text-amber-400 bg-amber-500/10',
@@ -62,8 +103,6 @@ export default function SchedulesPage() {
         cancelled: 'text-surface-400 bg-surface-700',
         failed: 'text-rose-400 bg-rose-500/10',
     }
-
-    const hasStuck = schedules?.some(s => s.status === 'queued' || (s.status === 'scheduled' && new Date(s.publish_at) < new Date()))
 
     return (
         <div className="space-y-6">
@@ -82,7 +121,7 @@ export default function SchedulesPage() {
                             ? <RefreshCw className="w-4 h-4 animate-spin" />
                             : <Bug className="w-4 h-4" />
                         }
-                        {debugLoading ? 'Running...' : '🔧 Force Publish'}
+                        {debugLoading ? 'Running...' : '🔧 Force Publish All'}
                     </button>
                     <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2">
                         <Plus className="w-4 h-4" /> Schedule Post
@@ -95,7 +134,7 @@ export default function SchedulesPage() {
                 <div className="glass-card p-5 animate-slide-up border border-amber-500/20 space-y-4">
                     <div className="flex items-center justify-between">
                         <h3 className="text-base font-semibold text-amber-400 flex items-center gap-2">
-                            <Bug className="w-4 h-4" /> Scheduler Debug Result
+                            <Bug className="w-4 h-4" /> Force Publish Result
                         </h3>
                         <button onClick={() => setDebugResult(null)} className="text-surface-400 hover:text-white text-sm">✕ Close</button>
                     </div>
@@ -106,56 +145,45 @@ export default function SchedulesPage() {
                         </div>
                     )}
 
-                    {/* Summary */}
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                    <div className="grid grid-cols-3 gap-3 text-sm">
                         <div className="bg-surface-800/50 rounded-lg p-3 text-center">
-                            <div className="text-2xl font-bold text-primary-400">{debugResult.overdue_scheduled?.length || 0}</div>
-                            <div className="text-surface-400 text-xs mt-1">Overdue Scheduled</div>
+                            <div className="text-2xl font-bold text-white">{debugResult.total_found || 0}</div>
+                            <div className="text-surface-400 text-xs mt-1">Found</div>
                         </div>
-                        <div className="bg-surface-800/50 rounded-lg p-3 text-center">
-                            <div className="text-2xl font-bold text-amber-400">{debugResult.stuck_queued?.length || 0}</div>
-                            <div className="text-surface-400 text-xs mt-1">Stuck Queued</div>
+                        <div className="bg-emerald-500/10 rounded-lg p-3 text-center">
+                            <div className="text-2xl font-bold text-emerald-400">{debugResult.published?.length || 0}</div>
+                            <div className="text-surface-400 text-xs mt-1">Published ✅</div>
                         </div>
-                        <div className="bg-surface-800/50 rounded-lg p-3 text-center">
-                            <div className="text-surface-300 text-xs">UTC Now</div>
-                            <div className="text-surface-200 text-xs mt-1 font-mono">{debugResult.utc_now?.slice(0, 19)}</div>
+                        <div className="bg-rose-500/10 rounded-lg p-3 text-center">
+                            <div className="text-2xl font-bold text-rose-400">{debugResult.failed?.length || 0}</div>
+                            <div className="text-surface-400 text-xs mt-1">Failed ❌</div>
                         </div>
                     </div>
 
-                    {/* Stuck Queued Details */}
-                    {debugResult.stuck_queued?.length > 0 && (
+                    {debugResult.published?.length > 0 && (
                         <div className="space-y-2">
-                            <h4 className="text-sm font-semibold text-amber-400">Stuck Queued</h4>
-                            {debugResult.stuck_queued.map((s, i) => (
-                                <div key={i} className="bg-surface-900/50 rounded-lg p-3 text-xs font-mono text-surface-300 space-y-1">
-                                    <div>Schedule #{s.schedule_id} → Draft #{s.draft_id}</div>
-                                    <div>publish_at: {s.publish_at} | job: #{s.job_id} ({s.job_status})</div>
-                                    {s.job_error && <div className="text-rose-400">error: {s.job_error}</div>}
+                            <h4 className="text-sm font-semibold text-emerald-400">✅ Published</h4>
+                            {debugResult.published.map((p, i) => (
+                                <div key={i} className="bg-emerald-500/5 border border-emerald-500/10 rounded-lg p-3 text-sm space-y-1">
+                                    <div className="text-emerald-300 font-medium">Schedule #{p.schedule_id} → Draft #{p.draft_id}</div>
+                                    {p.steps?.map((s, j) => <div key={j} className="text-surface-300 text-xs">{s}</div>)}
+                                    {p.fb_post_id && <div className="text-emerald-400 text-xs font-mono mt-1">Post ID: {p.fb_post_id}</div>}
                                 </div>
                             ))}
                         </div>
                     )}
 
-                    {/* Publish Attempt */}
-                    {debugResult.publish_attempt && (
+                    {debugResult.failed?.length > 0 && (
                         <div className="space-y-2">
-                            <h4 className="text-sm font-semibold text-emerald-400">Publish Attempt (Schedule #{debugResult.publish_attempt.schedule_id})</h4>
-                            <div className="bg-surface-900/50 rounded-lg p-3 space-y-1">
-                                {debugResult.publish_attempt.steps?.map((step, i) => (
-                                    <div key={i} className="text-sm text-surface-300">{step}</div>
-                                ))}
-                                {debugResult.publish_attempt.fb_response && (
-                                    <div className="mt-2 text-xs font-mono text-surface-400 bg-surface-800 rounded p-2">
-                                        FB Response: {JSON.stringify(debugResult.publish_attempt.fb_response)}
-                                    </div>
-                                )}
-                                {debugResult.publish_attempt.error && (
-                                    <div className="text-rose-400 text-sm mt-2">❌ {debugResult.publish_attempt.error}</div>
-                                )}
-                                {debugResult.publish_attempt.traceback && (
-                                    <pre className="text-rose-300/70 text-xs mt-1 overflow-x-auto">{debugResult.publish_attempt.traceback}</pre>
-                                )}
-                            </div>
+                            <h4 className="text-sm font-semibold text-rose-400">❌ Failed</h4>
+                            {debugResult.failed.map((f, i) => (
+                                <div key={i} className="bg-rose-500/5 border border-rose-500/10 rounded-lg p-3 text-sm space-y-1">
+                                    <div className="text-rose-300 font-medium">Schedule #{f.schedule_id}</div>
+                                    {f.steps?.map((s, j) => <div key={j} className="text-surface-300 text-xs">{s}</div>)}
+                                    {f.error && <div className="text-rose-400 text-xs">{f.error}</div>}
+                                    {f.fb_response && <div className="text-rose-300/70 text-xs font-mono">{JSON.stringify(f.fb_response)}</div>}
+                                </div>
+                            ))}
                         </div>
                     )}
                 </div>
@@ -187,28 +215,91 @@ export default function SchedulesPage() {
             <div className="glass-card overflow-hidden">
                 <div className="divide-y divide-surface-800/50">
                     {schedules?.map(s => (
-                        <div key={s.id} className="px-6 py-4 hover:bg-surface-800/30 transition-colors group flex items-center justify-between">
-                            <div className="flex items-center gap-4">
-                                <div className="w-10 h-10 rounded-xl bg-surface-800 flex items-center justify-center">
-                                    <Calendar className="w-5 h-5 text-primary-400" />
+                        <div key={s.id} className="px-6 py-4 hover:bg-surface-800/30 transition-colors group">
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-4">
+                                    <div className="w-10 h-10 rounded-xl bg-surface-800 flex items-center justify-center">
+                                        <Calendar className="w-5 h-5 text-primary-400" />
+                                    </div>
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <span className={`badge ${statusColor[s.status] || ''}`}>{s.status}</span>
+                                            <span className="text-sm text-white font-medium">Draft #{s.draft_id}</span>
+                                        </div>
+                                        <div className="flex items-center gap-2 mt-1 text-xs text-surface-500">
+                                            <Clock className="w-3 h-3" />
+                                            {new Date(s.publish_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}
+                                            <span className="text-surface-600">•</span>
+                                            {s.timezone}
+                                        </div>
+                                    </div>
                                 </div>
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <span className={`badge ${statusColor[s.status] || ''}`}>{s.status}</span>
-                                        <span className="text-sm text-white font-medium">Draft #{s.draft_id}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2 mt-1 text-xs text-surface-500">
-                                        <Clock className="w-3 h-3" />
-                                        {new Date(s.publish_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}
-                                        <span className="text-surface-600">•</span>
-                                        {s.timezone}
-                                    </div>
+
+                                {/* Action buttons */}
+                                <div className="flex items-center gap-2">
+                                    {/* Publish button — for scheduled/queued */}
+                                    {(s.status === 'scheduled' || s.status === 'queued') && (
+                                        <button
+                                            onClick={() => publishOne(s.id)}
+                                            disabled={publishingId === s.id}
+                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 transition text-xs font-medium disabled:opacity-50"
+                                            title="Publish sekarang"
+                                        >
+                                            {publishingId === s.id
+                                                ? <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                                                : <Send className="w-3.5 h-3.5" />
+                                            }
+                                            Publish
+                                        </button>
+                                    )}
+
+                                    {/* Edit button — for scheduled only */}
+                                    {s.status === 'scheduled' && (
+                                        <button
+                                            onClick={() => startEdit(s)}
+                                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-500/10 text-primary-400 border border-primary-500/20 hover:bg-primary-500/20 transition text-xs font-medium"
+                                            title="Edit jadwal"
+                                        >
+                                            <Pencil className="w-3.5 h-3.5" />
+                                            Edit
+                                        </button>
+                                    )}
+
+                                    {/* Cancel button */}
+                                    {s.status === 'scheduled' && (
+                                        <button
+                                            onClick={() => cancelMutation.mutate(s.id)}
+                                            className="p-2 text-surface-400 hover:text-accent-rose opacity-0 group-hover:opacity-100 transition"
+                                            title="Cancel jadwal"
+                                        >
+                                            <XCircle className="w-5 h-5" />
+                                        </button>
+                                    )}
                                 </div>
                             </div>
-                            {s.status === 'scheduled' && (
-                                <button onClick={() => cancelMutation.mutate(s.id)} className="p-2 text-surface-400 hover:text-accent-rose opacity-0 group-hover:opacity-100 transition">
-                                    <XCircle className="w-5 h-5" />
-                                </button>
+
+                            {/* Inline Edit Row */}
+                            {editingId === s.id && (
+                                <div className="mt-3 ml-14 flex items-center gap-3 animate-slide-up">
+                                    <input
+                                        type="datetime-local"
+                                        value={editDate}
+                                        onChange={e => setEditDate(e.target.value)}
+                                        className="input-field text-sm !py-1.5 !px-3 max-w-xs"
+                                    />
+                                    <button
+                                        onClick={() => saveEdit(s.id)}
+                                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 transition text-xs font-medium"
+                                    >
+                                        <Check className="w-3.5 h-3.5" /> Save
+                                    </button>
+                                    <button
+                                        onClick={() => setEditingId(null)}
+                                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-surface-700 text-surface-300 hover:bg-surface-600 transition text-xs font-medium"
+                                    >
+                                        <X className="w-3.5 h-3.5" /> Cancel
+                                    </button>
+                                </div>
                             )}
                         </div>
                     ))}

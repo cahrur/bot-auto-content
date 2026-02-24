@@ -83,7 +83,7 @@ async def _count_scheduled_today(db, page_id: int, target_date: datetime) -> int
 async def _find_next_slots(
     db, page_id: int, time_slots: list[time], max_per_day: int, count: int
 ) -> list[datetime]:
-    """Find the next N available time slots for a page."""
+    """Find the next N available time slots for a page (no duplicates)."""
     now = datetime.now(timezone.utc) + timedelta(hours=7)  # WIB offset
     available = []
     check_date = now.date()
@@ -109,6 +109,21 @@ async def _find_next_slots(
 
             # Skip past slots
             if slot_dt <= datetime.now(timezone.utc):
+                continue
+
+            # Skip if already has a schedule at this exact time
+            existing = await db.execute(
+                select(func.count(PostSchedule.id))
+                .join(DraftPost, DraftPost.id == PostSchedule.draft_id)
+                .where(DraftPost.page_id == page_id)
+                .where(PostSchedule.publish_at == slot_dt)
+                .where(PostSchedule.status.in_([
+                    ScheduleStatus.SCHEDULED,
+                    ScheduleStatus.QUEUED,
+                    ScheduleStatus.PUBLISHED,
+                ]))
+            )
+            if existing.scalar() > 0:
                 continue
 
             available.append(slot_dt)
