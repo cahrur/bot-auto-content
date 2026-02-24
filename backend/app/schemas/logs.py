@@ -3,14 +3,13 @@
 from datetime import datetime
 from typing import Any, Dict, Optional
 
-from pydantic import BaseModel
-
 from app.models.publish_job import JobStatus
+from app.schemas.base import UTCBaseModel
 
 
-class PublishLogResponse(BaseModel):
+class PublishLogResponse(UTCBaseModel):
     id: int
-    job_id: int
+    job_id: Optional[int]
     fb_post_id: Optional[str]
     request_payload_json: Optional[Dict[str, Any]]
     response_json: Optional[Dict[str, Any]]
@@ -18,10 +17,8 @@ class PublishLogResponse(BaseModel):
     latency_ms: Optional[int]
     created_at: datetime
 
-    model_config = {"from_attributes": True}
 
-
-class PublishJobResponse(BaseModel):
+class PublishJobResponse(UTCBaseModel):
     id: int
     schedule_id: int
     idempotency_key: str
@@ -34,10 +31,8 @@ class PublishJobResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    model_config = {"from_attributes": True}
 
-
-class AuditLogResponse(BaseModel):
+class AuditLogResponse(UTCBaseModel):
     id: int
     user_id: Optional[int]
     action: str
@@ -47,5 +42,3 @@ class AuditLogResponse(BaseModel):
     ip_address: Optional[str]
     request_id: Optional[str]
     created_at: datetime
-
-    model_config = {"from_attributes": True}

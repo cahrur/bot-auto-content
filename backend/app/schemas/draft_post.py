@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from app.models.draft_post import DraftStatus
+from app.schemas.base import UTCBaseModel
 
 
 class DraftPostCreate(BaseModel):
@@ -24,7 +25,7 @@ class DraftPostUpdate(BaseModel):
     assets: Optional[List[str]] = None
 
 
-class DraftPostResponse(BaseModel):
+class DraftPostResponse(UTCBaseModel):
     id: int
     workspace_id: int
     page_id: int
@@ -38,8 +39,6 @@ class DraftPostResponse(BaseModel):
     created_by: int
     created_at: datetime
     updated_at: datetime
-
-    model_config = {"from_attributes": True}
 
 
 class DraftApproval(BaseModel):
