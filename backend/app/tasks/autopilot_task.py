@@ -39,8 +39,8 @@ async def _get_autopilot_settings(db) -> dict:
     return {
         "enabled": (await get_app_setting(db, "AUTOPILOT_ENABLED", "false")).lower() == "true",
         "interval_hours": int(await get_app_setting(db, "AUTOPILOT_INTERVAL_HOURS", "6")),
-        "posts_per_run": int(await get_app_setting(db, "AUTOPILOT_POSTS_PER_RUN", "2")),
-        "time_slots": (await get_app_setting(db, "AUTOPILOT_TIME_SLOTS", "09:00,12:00,18:00")),
+        "posts_per_day": int(await get_app_setting(db, "AUTOPILOT_POSTS_PER_DAY", "6")),
+        "time_slots": (await get_app_setting(db, "AUTOPILOT_TIME_SLOTS", "07:00,09:00,12:00,15:00,18:00,20:00")),
         "auto_approve": (await get_app_setting(db, "AUTOPILOT_AUTO_APPROVE", "true")).lower() == "true",
     }
 
@@ -81,56 +81,75 @@ async def _count_scheduled_today(db, page_id: int, target_date: datetime) -> int
 
 
 async def _find_next_slots(
-    db, page_id: int, time_slots: list[time], max_per_day: int, count: int
+    db, page_id: int, time_slots: list[time], posts_per_day: int
 ) -> list[datetime]:
-    """Find the next N available time slots for a page (no duplicates)."""
-    now = datetime.now(timezone.utc) + timedelta(hours=7)  # WIB offset
-    available = []
-    check_date = now.date()
+    """
+    Find available time slots for TOMORROW only.
 
-    # Check today and next 3 days for available slots
-    for day_offset in range(4):
-        target_date = datetime.combine(
-            check_date + timedelta(days=day_offset),
-            time(0, 0),
-            tzinfo=timezone.utc,
+    - Always targets tomorrow (create today for tomorrow)
+    - Checks how many are already scheduled for tomorrow
+    - Only returns slots that are still available
+    - Maximum posts_per_day slots total
+    """
+    now_wib = datetime.now(timezone.utc) + timedelta(hours=7)
+    tomorrow = now_wib.date() + timedelta(days=1)
+
+    # Count how many are already scheduled/queued/published for tomorrow
+    tomorrow_start = datetime.combine(
+        tomorrow, time(0, 0), tzinfo=timezone(timedelta(hours=7))
+    ).astimezone(timezone.utc)
+    tomorrow_end = tomorrow_start + timedelta(days=1)
+
+    result = await db.execute(
+        select(func.count(PostSchedule.id))
+        .join(DraftPost, DraftPost.id == PostSchedule.draft_id)
+        .where(DraftPost.page_id == page_id)
+        .where(PostSchedule.publish_at >= tomorrow_start)
+        .where(PostSchedule.publish_at < tomorrow_end)
+        .where(PostSchedule.status.in_([
+            ScheduleStatus.SCHEDULED,
+            ScheduleStatus.QUEUED,
+            ScheduleStatus.PUBLISHED,
+        ]))
+    )
+    already_scheduled = result.scalar() or 0
+
+    if already_scheduled >= posts_per_day:
+        logger.info(
+            "autopilot_tomorrow_full",
+            page_id=page_id,
+            already=already_scheduled,
+            max=posts_per_day,
         )
-        scheduled = await _count_scheduled_today(db, page_id, target_date)
+        return []
 
-        for slot in time_slots:
-            if scheduled >= max_per_day:
-                break
+    needed = posts_per_day - already_scheduled
+    available = []
 
-            slot_dt = datetime.combine(
-                check_date + timedelta(days=day_offset),
-                slot,
-                tzinfo=timezone(timedelta(hours=7)),  # WIB
-            ).astimezone(timezone.utc)
+    for slot in time_slots:
+        if len(available) >= needed:
+            break
 
-            # Skip past slots
-            if slot_dt <= datetime.now(timezone.utc):
-                continue
+        slot_dt = datetime.combine(
+            tomorrow, slot, tzinfo=timezone(timedelta(hours=7))  # WIB
+        ).astimezone(timezone.utc)
 
-            # Skip if already has a schedule at this exact time
-            existing = await db.execute(
-                select(func.count(PostSchedule.id))
-                .join(DraftPost, DraftPost.id == PostSchedule.draft_id)
-                .where(DraftPost.page_id == page_id)
-                .where(PostSchedule.publish_at == slot_dt)
-                .where(PostSchedule.status.in_([
-                    ScheduleStatus.SCHEDULED,
-                    ScheduleStatus.QUEUED,
-                    ScheduleStatus.PUBLISHED,
-                ]))
-            )
-            if existing.scalar() > 0:
-                continue
+        # Check if already has a schedule at this exact time
+        existing = await db.execute(
+            select(func.count(PostSchedule.id))
+            .join(DraftPost, DraftPost.id == PostSchedule.draft_id)
+            .where(DraftPost.page_id == page_id)
+            .where(PostSchedule.publish_at == slot_dt)
+            .where(PostSchedule.status.in_([
+                ScheduleStatus.SCHEDULED,
+                ScheduleStatus.QUEUED,
+                ScheduleStatus.PUBLISHED,
+            ]))
+        )
+        if existing.scalar() > 0:
+            continue
 
-            available.append(slot_dt)
-            scheduled += 1
-
-            if len(available) >= count:
-                return available
+        available.append(slot_dt)
 
     return available
 
@@ -154,8 +173,7 @@ async def _run_autopilot():
             logger.warning("autopilot_no_ai_key")
             return {"status": "no_ai_key"}
 
-        # 3. Get posting limits
-        max_per_day = int(await get_app_setting(db, "MAX_POSTS_PER_PAGE_PER_DAY", "3"))
+        # 3. Get time slots
         time_slots = _parse_time_slots(cfg["time_slots"])
         if not time_slots:
             logger.warning("autopilot_no_time_slots")
@@ -171,7 +189,7 @@ async def _run_autopilot():
         for workspace in workspaces:
             try:
                 generated, scheduled = await _process_workspace(
-                    db, workspace, ai_cfg, cfg, time_slots, max_per_day
+                    db, workspace, ai_cfg, cfg, time_slots
                 )
                 total_generated += generated
                 total_scheduled += scheduled
@@ -192,9 +210,9 @@ async def _run_autopilot():
 
 
 async def _process_workspace(
-    db, workspace, ai_cfg: dict, cfg: dict, time_slots, max_per_day: int
+    db, workspace, ai_cfg: dict, cfg: dict, time_slots
 ) -> tuple[int, int]:
-    """Process one workspace: generate AI drafts and schedule them."""
+    """Process one workspace: generate AI drafts for TOMORROW and schedule."""
     # Get content rules
     result = await db.execute(
         select(ContentRule).where(
@@ -214,29 +232,41 @@ async def _process_workspace(
     if not pages:
         return 0, 0
 
-    # AI generate content
-    ai = AIService(
-        base_url=ai_cfg["base_url"],
-        api_key=ai_cfg["api_key"],
-        model=ai_cfg["model"],
-    )
-
     generated_count = 0
     scheduled_count = 0
 
     for page in pages:
+        # Check available slots for TOMORROW first
+        slots = await _find_next_slots(
+            db, page.id, time_slots, cfg["posts_per_day"]
+        )
+
+        if not slots:
+            logger.info(
+                "autopilot_skip_page_full",
+                page_id=page.id,
+                reason="tomorrow_already_full",
+            )
+            continue
+
+        # Generate exactly the number of posts needed
+        ai = AIService(
+            base_url=ai_cfg["base_url"],
+            api_key=ai_cfg["api_key"],
+            model=ai_cfg["model"],
+        )
+
         try:
             ai_result = await ai.generate_content(
                 rules=rules,
-                num_variants=cfg["posts_per_run"],
+                num_variants=len(slots),
             )
         except Exception as e:
             logger.error("autopilot_ai_error", page_id=page.id, error=str(e))
             continue
 
-        # Create drafts
-        drafts = []
-        for variant in ai_result["variants"]:
+        # Create drafts and schedule
+        for variant, slot in zip(ai_result["variants"], slots):
             status = (
                 DraftStatus.APPROVED if cfg["auto_approve"]
                 else DraftStatus.PENDING_APPROVAL
@@ -259,16 +289,10 @@ async def _process_workspace(
             db.add(draft)
             await db.flush()
             await db.refresh(draft)
-            drafts.append(draft)
             generated_count += 1
 
-        # Schedule approved drafts
-        if cfg["auto_approve"]:
-            slots = await _find_next_slots(
-                db, page.id, time_slots, max_per_day, len(drafts)
-            )
-
-            for draft, slot in zip(drafts, slots):
+            # Schedule if auto-approve
+            if cfg["auto_approve"]:
                 schedule = PostSchedule(
                     draft_id=draft.id,
                     publish_at=slot,
@@ -282,8 +306,9 @@ async def _process_workspace(
             "autopilot_page_processed",
             workspace_id=workspace.id,
             page_id=page.id,
-            generated=len(drafts),
+            generated=generated_count,
             scheduled=scheduled_count,
+            target="tomorrow",
         )
 
     return generated_count, scheduled_count

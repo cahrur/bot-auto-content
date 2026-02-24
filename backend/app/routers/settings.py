@@ -30,8 +30,8 @@ DEFAULT_SETTINGS = [
     # Auto-Pilot settings
     {"key": "AUTOPILOT_ENABLED", "label": "Enable Auto-Pilot", "group": "autopilot", "is_secret": 0, "value": "false"},
     {"key": "AUTOPILOT_INTERVAL_HOURS", "label": "Check Interval (hours)", "group": "autopilot", "is_secret": 0, "value": "6"},
-    {"key": "AUTOPILOT_POSTS_PER_RUN", "label": "Posts Per Run", "group": "autopilot", "is_secret": 0, "value": "2"},
-    {"key": "AUTOPILOT_TIME_SLOTS", "label": "Posting Time Slots (HH:MM)", "group": "autopilot", "is_secret": 0, "value": "09:00,12:00,18:00"},
+    {"key": "AUTOPILOT_POSTS_PER_DAY", "label": "Posts Per Day", "group": "autopilot", "is_secret": 0, "value": "6"},
+    {"key": "AUTOPILOT_TIME_SLOTS", "label": "Posting Time Slots (HH:MM, WIB)", "group": "autopilot", "is_secret": 0, "value": "07:00,09:00,12:00,15:00,18:00,20:00"},
     {"key": "AUTOPILOT_AUTO_APPROVE", "label": "Auto-Approve Drafts", "group": "autopilot", "is_secret": 0, "value": "true"},
 ]
 
