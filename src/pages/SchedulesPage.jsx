@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
-import { Calendar, Clock, Plus, XCircle } from 'lucide-react'
+import { Calendar, Clock, Plus, XCircle, Bug, RefreshCw, CheckCircle2, AlertTriangle } from 'lucide-react'
 
 export default function SchedulesPage() {
     const queryClient = useQueryClient()
@@ -9,6 +9,8 @@ export default function SchedulesPage() {
     const [draftId, setDraftId] = useState('')
     const [publishAt, setPublishAt] = useState('')
     const [timezone, setTimezone] = useState('Asia/Jakarta')
+    const [debugResult, setDebugResult] = useState(null)
+    const [debugLoading, setDebugLoading] = useState(false)
 
     const { data: schedules, isLoading } = useQuery({
         queryKey: ['schedules'],
@@ -39,7 +41,29 @@ export default function SchedulesPage() {
         createMutation.mutate({ draft_id: Number(draftId), publish_at: new Date(publishAt).toISOString(), timezone })
     }
 
-    const statusColor = { scheduled: 'text-primary-400 bg-primary-500/10', queued: 'text-amber-400 bg-amber-500/10', published: 'text-emerald-400 bg-emerald-500/10', cancelled: 'text-surface-400 bg-surface-700', failed: 'text-rose-400 bg-rose-500/10' }
+    const triggerScheduler = async () => {
+        setDebugLoading(true)
+        setDebugResult(null)
+        try {
+            const res = await api.post('/debug/trigger-scheduler')
+            setDebugResult(res.data)
+            queryClient.invalidateQueries(['schedules'])
+        } catch (err) {
+            setDebugResult({ error: err.response?.data?.detail || err.message })
+        } finally {
+            setDebugLoading(false)
+        }
+    }
+
+    const statusColor = {
+        scheduled: 'text-primary-400 bg-primary-500/10',
+        queued: 'text-amber-400 bg-amber-500/10',
+        published: 'text-emerald-400 bg-emerald-500/10',
+        cancelled: 'text-surface-400 bg-surface-700',
+        failed: 'text-rose-400 bg-rose-500/10',
+    }
+
+    const hasStuck = schedules?.some(s => s.status === 'queued' || (s.status === 'scheduled' && new Date(s.publish_at) < new Date()))
 
     return (
         <div className="space-y-6">
@@ -48,10 +72,94 @@ export default function SchedulesPage() {
                     <h1 className="text-2xl font-bold text-white">Schedules</h1>
                     <p className="text-surface-400 text-sm mt-1">Jadwal posting otomatis ke Facebook</p>
                 </div>
-                <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2">
-                    <Plus className="w-4 h-4" /> Schedule Post
-                </button>
+                <div className="flex items-center gap-2">
+                    <button
+                        onClick={triggerScheduler}
+                        disabled={debugLoading}
+                        className="flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 hover:bg-amber-500/20 transition font-medium text-sm disabled:opacity-50"
+                    >
+                        {debugLoading
+                            ? <RefreshCw className="w-4 h-4 animate-spin" />
+                            : <Bug className="w-4 h-4" />
+                        }
+                        {debugLoading ? 'Running...' : '🔧 Force Publish'}
+                    </button>
+                    <button onClick={() => setShowForm(true)} className="btn-primary flex items-center gap-2">
+                        <Plus className="w-4 h-4" /> Schedule Post
+                    </button>
+                </div>
             </div>
+
+            {/* Debug Result Panel */}
+            {debugResult && (
+                <div className="glass-card p-5 animate-slide-up border border-amber-500/20 space-y-4">
+                    <div className="flex items-center justify-between">
+                        <h3 className="text-base font-semibold text-amber-400 flex items-center gap-2">
+                            <Bug className="w-4 h-4" /> Scheduler Debug Result
+                        </h3>
+                        <button onClick={() => setDebugResult(null)} className="text-surface-400 hover:text-white text-sm">✕ Close</button>
+                    </div>
+
+                    {debugResult.error && (
+                        <div className="bg-rose-500/10 border border-rose-500/20 rounded-lg p-3 text-rose-300 text-sm">
+                            ❌ {debugResult.error}
+                        </div>
+                    )}
+
+                    {/* Summary */}
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
+                        <div className="bg-surface-800/50 rounded-lg p-3 text-center">
+                            <div className="text-2xl font-bold text-primary-400">{debugResult.overdue_scheduled?.length || 0}</div>
+                            <div className="text-surface-400 text-xs mt-1">Overdue Scheduled</div>
+                        </div>
+                        <div className="bg-surface-800/50 rounded-lg p-3 text-center">
+                            <div className="text-2xl font-bold text-amber-400">{debugResult.stuck_queued?.length || 0}</div>
+                            <div className="text-surface-400 text-xs mt-1">Stuck Queued</div>
+                        </div>
+                        <div className="bg-surface-800/50 rounded-lg p-3 text-center">
+                            <div className="text-surface-300 text-xs">UTC Now</div>
+                            <div className="text-surface-200 text-xs mt-1 font-mono">{debugResult.utc_now?.slice(0, 19)}</div>
+                        </div>
+                    </div>
+
+                    {/* Stuck Queued Details */}
+                    {debugResult.stuck_queued?.length > 0 && (
+                        <div className="space-y-2">
+                            <h4 className="text-sm font-semibold text-amber-400">Stuck Queued</h4>
+                            {debugResult.stuck_queued.map((s, i) => (
+                                <div key={i} className="bg-surface-900/50 rounded-lg p-3 text-xs font-mono text-surface-300 space-y-1">
+                                    <div>Schedule #{s.schedule_id} → Draft #{s.draft_id}</div>
+                                    <div>publish_at: {s.publish_at} | job: #{s.job_id} ({s.job_status})</div>
+                                    {s.job_error && <div className="text-rose-400">error: {s.job_error}</div>}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+
+                    {/* Publish Attempt */}
+                    {debugResult.publish_attempt && (
+                        <div className="space-y-2">
+                            <h4 className="text-sm font-semibold text-emerald-400">Publish Attempt (Schedule #{debugResult.publish_attempt.schedule_id})</h4>
+                            <div className="bg-surface-900/50 rounded-lg p-3 space-y-1">
+                                {debugResult.publish_attempt.steps?.map((step, i) => (
+                                    <div key={i} className="text-sm text-surface-300">{step}</div>
+                                ))}
+                                {debugResult.publish_attempt.fb_response && (
+                                    <div className="mt-2 text-xs font-mono text-surface-400 bg-surface-800 rounded p-2">
+                                        FB Response: {JSON.stringify(debugResult.publish_attempt.fb_response)}
+                                    </div>
+                                )}
+                                {debugResult.publish_attempt.error && (
+                                    <div className="text-rose-400 text-sm mt-2">❌ {debugResult.publish_attempt.error}</div>
+                                )}
+                                {debugResult.publish_attempt.traceback && (
+                                    <pre className="text-rose-300/70 text-xs mt-1 overflow-x-auto">{debugResult.publish_attempt.traceback}</pre>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {showForm && (
                 <div className="glass-card p-6 animate-slide-up">

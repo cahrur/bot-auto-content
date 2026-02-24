@@ -20,6 +20,7 @@ from app.routers import auth, workspaces, facebook_pages, content_rules, drafts,
 from app.routers import settings as settings_router
 from app.routers import analytics
 from app.routers import test_posting
+from app.routers import debug as debug_router
 
 settings = get_settings()
 
@@ -157,6 +158,7 @@ app.include_router(logs.router, prefix=f"{API_V1}/logs", tags=["Logs"])
 app.include_router(settings_router.router, prefix=f"{API_V1}/settings", tags=["Settings"])
 app.include_router(analytics.router, prefix=f"{API_V1}/analytics", tags=["Analytics"])
 app.include_router(test_posting.router, prefix=f"{API_V1}/facebook", tags=["Test Posting"])
+app.include_router(debug_router.router, prefix=f"{API_V1}/debug", tags=["Debug"])
 
 # ---- Health Check ----
 @app.get("/health", tags=["System"])
