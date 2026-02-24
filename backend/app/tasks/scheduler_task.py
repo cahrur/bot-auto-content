@@ -140,11 +140,11 @@ async def scheduler_loop():
 
 
 async def _check_and_publish():
-    """Check for overdue schedules and attempt to publish them."""
+    """Check for overdue schedules and retry stuck queued ones."""
     async with async_session() as session:
         now = datetime.now(timezone.utc)
 
-        # Find overdue schedules (status SCHEDULED and past due)
+        # 1. Find overdue schedules (SCHEDULED + past due)
         result = await session.execute(
             select(PostSchedule)
             .where(
@@ -153,24 +153,86 @@ async def _check_and_publish():
             )
             .limit(10)
         )
-        schedules = result.scalars().all()
+        overdue = result.scalars().all()
 
-        if not schedules:
+        # 2. Find stuck QUEUED schedules (queued > 5 min ago)
+        stuck_threshold = now - timedelta(minutes=5)
+        result2 = await session.execute(
+            select(PostSchedule)
+            .where(
+                PostSchedule.status == ScheduleStatus.QUEUED,
+                PostSchedule.updated_at <= stuck_threshold,
+            )
+            .limit(10)
+        )
+        stuck = result2.scalars().all()
+
+        if not overdue and not stuck:
             return
 
-        logger.info("scheduler_loop_found_overdue", count=len(schedules))
+        if overdue:
+            logger.info("scheduler_loop_found_overdue", count=len(overdue))
+        if stuck:
+            logger.info("scheduler_loop_found_stuck_queued", count=len(stuck))
 
-        for schedule in schedules:
+        # Process overdue: create job + publish
+        for schedule in overdue:
             try:
                 await _process_overdue_schedule(session, schedule)
             except Exception as e:
-                logger.error(
-                    "scheduler_loop_schedule_error",
-                    schedule_id=schedule.id,
-                    error=str(e),
-                )
+                logger.error("scheduler_loop_schedule_error", schedule_id=schedule.id, error=str(e))
+
+        # Process stuck QUEUED: reset failed jobs, retry publish
+        for schedule in stuck:
+            try:
+                await _retry_stuck_schedule(session, schedule)
+            except Exception as e:
+                logger.error("scheduler_loop_stuck_error", schedule_id=schedule.id, error=str(e))
 
         await session.commit()
+
+
+async def _retry_stuck_schedule(session, schedule):
+    """Retry a schedule stuck in QUEUED — check its PublishJob and re-publish."""
+    # Find the PublishJob for this schedule
+    result = await session.execute(
+        select(PublishJob).where(PublishJob.schedule_id == schedule.id)
+    )
+    job = result.scalar_one_or_none()
+
+    if not job:
+        # No job created somehow — reset to SCHEDULED so it gets picked up
+        schedule.status = ScheduleStatus.SCHEDULED
+        logger.info("stuck_schedule_reset", schedule_id=schedule.id, reason="no_job")
+        return
+
+    if job.status == JobStatus.COMPLETED:
+        # Job actually completed but schedule status wasn't updated
+        schedule.status = ScheduleStatus.PUBLISHED
+        logger.info("stuck_schedule_fixed", schedule_id=schedule.id, reason="job_completed")
+        return
+
+    # Job is PENDING or FAILED — try direct publish
+    draft_result = await session.execute(
+        select(DraftPost).where(DraftPost.id == schedule.draft_id)
+    )
+    draft = draft_result.scalar_one_or_none()
+    if not draft:
+        schedule.status = ScheduleStatus.FAILED
+        job.status = JobStatus.FAILED
+        return
+
+    page_result = await session.execute(
+        select(FacebookPage).where(FacebookPage.id == draft.page_id)
+    )
+    page = page_result.scalar_one_or_none()
+    if not page:
+        schedule.status = ScheduleStatus.FAILED
+        job.status = JobStatus.FAILED
+        return
+
+    logger.info("stuck_schedule_retrying", schedule_id=schedule.id, job_id=job.id)
+    await _publish_directly(session, job, draft, page, schedule)
 
 
 async def _process_overdue_schedule(session, schedule):
