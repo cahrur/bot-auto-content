@@ -107,8 +107,8 @@ async def update_schedule(
     if not schedule:
         raise HTTPException(status_code=404, detail="Schedule not found")
 
-    if schedule.status not in (ScheduleStatus.SCHEDULED,):
-        raise HTTPException(status_code=400, detail="Can only modify scheduled items")
+    if schedule.status not in (ScheduleStatus.SCHEDULED, ScheduleStatus.QUEUED):
+        raise HTTPException(status_code=400, detail="Can only modify scheduled or queued items")
 
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():

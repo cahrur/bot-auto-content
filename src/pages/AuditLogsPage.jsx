@@ -43,7 +43,7 @@ export default function AuditLogsPage() {
                                     </div>
                                     <div className="flex items-center gap-3 mt-2 text-xs text-surface-500">
                                         <span className="flex items-center gap-1"><User className="w-3 h-3" /> User #{log.user_id || 'system'}</span>
-                                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {new Date(log.created_at).toLocaleString('id-ID')}</span>
+                                        <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {new Date(log.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</span>
                                         {log.ip_address && <span>IP: {log.ip_address}</span>}
                                         {log.request_id && <span className="font-mono">req: {log.request_id.substring(0, 8)}</span>}
                                     </div>

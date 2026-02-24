@@ -50,7 +50,7 @@ export default function PublishLogsPage() {
                                         <td className="px-6 py-3"><span className={`flex items-center gap-1.5 text-sm ${STATUS_COLOR[job.status]}`}><Icon className="w-4 h-4" />{job.status}</span></td>
                                         <td className="px-6 py-3 text-sm text-surface-400">{job.attempt_count}/{job.max_attempts}</td>
                                         <td className="px-6 py-3 text-xs text-surface-500 max-w-xs truncate">{job.last_error || '—'}</td>
-                                        <td className="px-6 py-3 text-xs text-surface-500">{new Date(job.created_at).toLocaleString('id-ID')}</td>
+                                        <td className="px-6 py-3 text-xs text-surface-500">{new Date(job.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</td>
                                     </tr>
                                 )
                             })}
@@ -81,7 +81,7 @@ export default function PublishLogsPage() {
                                     <td className="px-6 py-3 text-sm text-primary-400 font-mono">{log.fb_post_id || '—'}</td>
                                     <td className="px-6 py-3"><span className={`text-sm font-medium ${log.http_status === 200 ? 'text-emerald-400' : 'text-rose-400'}`}>{log.http_status || '—'}</span></td>
                                     <td className="px-6 py-3 text-sm text-surface-400">{log.latency_ms ? `${log.latency_ms}ms` : '—'}</td>
-                                    <td className="px-6 py-3 text-xs text-surface-500">{new Date(log.created_at).toLocaleString('id-ID')}</td>
+                                    <td className="px-6 py-3 text-xs text-surface-500">{new Date(log.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</td>
                                 </tr>
                             ))}
                         </tbody>

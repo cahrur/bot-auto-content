@@ -151,7 +151,7 @@ export default function DraftsPage() {
                                 {draft.hashtags_json.map((h, i) => <span key={i} className="text-xs text-primary-400 bg-primary-500/10 px-2 py-0.5 rounded-md">#{h}</span>)}
                             </div>
                         )}
-                        <p className="text-xs text-surface-500 mt-3">{new Date(draft.created_at).toLocaleString('id-ID')}</p>
+                        <p className="text-xs text-surface-500 mt-3">{new Date(draft.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })}</p>
                     </div>
                 ))}
                 {!drafts?.length && !isLoading && (

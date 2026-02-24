@@ -41,10 +41,8 @@ export default function SchedulesPage() {
 
     const handleSubmit = (e) => {
         e.preventDefault()
-        // publishAt is entered as WIB — convert to UTC by subtracting 7 hours
-        const wibDate = new Date(publishAt)
-        const utcDate = new Date(wibDate.getTime() - 7 * 60 * 60 * 1000)
-        createMutation.mutate({ draft_id: Number(draftId), publish_at: utcDate.toISOString(), timezone })
+        // Browser interprets datetime-local as local time (WIB), toISOString converts to UTC
+        createMutation.mutate({ draft_id: Number(draftId), publish_at: new Date(publishAt).toISOString(), timezone })
     }
 
     const triggerScheduler = async () => {
@@ -78,25 +76,27 @@ export default function SchedulesPage() {
         }
     }
 
-    // Convert UTC date to WIB string for datetime-local input (YYYY-MM-DDTHH:MM)
-    const utcToWibInput = (utcStr) => {
-        const dt = new Date(utcStr)
-        const wib = new Date(dt.getTime() + 7 * 60 * 60 * 1000)
-        return wib.toISOString().slice(0, 16)
+    // Format Date to datetime-local input value using browser local time
+    const toLocalInput = (dateStr) => {
+        const dt = new Date(dateStr)
+        const y = dt.getFullYear()
+        const m = String(dt.getMonth() + 1).padStart(2, '0')
+        const d = String(dt.getDate()).padStart(2, '0')
+        const h = String(dt.getHours()).padStart(2, '0')
+        const min = String(dt.getMinutes()).padStart(2, '0')
+        return `${y}-${m}-${d}T${h}:${min}`
     }
 
     const startEdit = (schedule) => {
         setEditingId(schedule.id)
-        setEditDate(utcToWibInput(schedule.publish_at))
+        setEditDate(toLocalInput(schedule.publish_at))
     }
 
     const saveEdit = async (scheduleId) => {
         try {
-            // editDate is WIB — convert to UTC by subtracting 7 hours
-            const wibDate = new Date(editDate)
-            const utcDate = new Date(wibDate.getTime() - 7 * 60 * 60 * 1000)
+            // Browser interprets datetime-local as local time, toISOString converts to UTC
             await api.patch(`/schedules/${scheduleId}`, {
-                publish_at: utcDate.toISOString(),
+                publish_at: new Date(editDate).toISOString(),
             })
             queryClient.invalidateQueries(['schedules'])
             setEditingId(null)
@@ -237,7 +237,7 @@ export default function SchedulesPage() {
                                         </div>
                                         <div className="flex items-center gap-2 mt-1 text-xs text-surface-500">
                                             <Clock className="w-3 h-3" />
-                                            {new Date(new Date(s.publish_at).getTime() + 7 * 60 * 60 * 1000).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' })}
+                                            {new Date(s.publish_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' })}
                                             <span className="text-primary-400 text-xs font-medium">WIB</span>
                                         </div>
                                     </div>
