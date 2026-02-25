@@ -5,7 +5,7 @@ Runs every 60 seconds via Celery Beat.
 """
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import structlog
 from sqlalchemy import select, update
