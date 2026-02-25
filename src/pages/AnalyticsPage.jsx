@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import api from '../lib/api'
 import {
     BarChart3, TrendingUp, Eye, Users, Heart, Share2, MessageCircle,
-    MousePointerClick, Sparkles, Trophy, ArrowUpRight, Lightbulb, Clock,
+    MousePointerClick, Sparkles, Trophy, ArrowUpRight, Lightbulb, Clock, RefreshCw,
 } from 'lucide-react'
 
 function StatCard({ icon: Icon, label, value, color }) {
@@ -78,6 +78,21 @@ function SuggestionCard({ suggestion, index }) {
 export default function AnalyticsPage() {
     const [tab, setTab] = useState('overview')
     const [sugTopic, setSugTopic] = useState('')
+    const [refreshing, setRefreshing] = useState(false)
+    const queryClient = useQueryClient()
+
+    const refreshInsights = async () => {
+        setRefreshing(true)
+        try {
+            await api.post('/debug/fetch-insights')
+            queryClient.invalidateQueries(['analytics-summary'])
+            queryClient.invalidateQueries(['analytics-insights'])
+        } catch (err) {
+            alert(`Error: ${err.response?.data?.detail || err.message}`)
+        } finally {
+            setRefreshing(false)
+        }
+    }
 
     const { data: summary, isLoading: loadingSummary } = useQuery({
         queryKey: ['analytics-summary'],
@@ -112,11 +127,21 @@ export default function AnalyticsPage() {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div>
-                <h1 className="text-2xl font-bold text-white flex items-center gap-2">
-                    <BarChart3 className="w-6 h-6 text-primary-400" /> Analytics
-                </h1>
-                <p className="text-surface-400 text-sm mt-1">Performa konten dan AI suggestions</p>
+            <div className="flex items-center justify-between">
+                <div>
+                    <h1 className="text-2xl font-bold text-white flex items-center gap-2">
+                        <BarChart3 className="w-6 h-6 text-primary-400" /> Analytics
+                    </h1>
+                    <p className="text-surface-400 text-sm mt-1">Performa konten dan AI suggestions</p>
+                </div>
+                <button
+                    onClick={refreshInsights}
+                    disabled={refreshing}
+                    className="btn-primary flex items-center gap-2 text-sm px-4 py-2"
+                >
+                    <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+                    {refreshing ? 'Fetching...' : 'Refresh Insights'}
+                </button>
             </div>
 
             {/* Tabs */}

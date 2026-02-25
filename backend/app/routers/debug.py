@@ -214,3 +214,18 @@ async def _force_publish_one(db, schedule) -> dict:
         schedule.status = ScheduleStatus.FAILED
 
     return info
+
+
+@router.post("/fetch-insights")
+async def fetch_insights_now(
+    _user=Depends(require_role(UserRole.OWNER)),
+):
+    """Manually trigger fetching insights from Facebook for all published posts."""
+    from app.services.scheduler import fetch_all_insights
+
+    try:
+        await fetch_all_insights()
+        return {"success": True, "message": "Insights fetched from Facebook"}
+    except Exception as e:
+        return {"success": False, "error": str(e), "traceback": traceback.format_exc()}
+
